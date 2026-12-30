@@ -1,0 +1,25 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# The assignment brief belongs to AntBox
+*.pdf
+
+# Databases: seed.db is built by data/seed.py, visitor copies live in var/
+var/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Local tools
+.claude/
+.playwright-mcp/
