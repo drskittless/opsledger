@@ -83,7 +83,33 @@ Both runs used `gemini-3.5-flash-lite` with no fallback: [first run](evals/resul
 
 ## Post-mortem
 
-To be written by the author.
+### Goal and scope
+
+OpsLedger set out to demonstrate a one-screen support agent for an e-commerce operations team. It answers policy questions with citations, looks up orders, and proposes refunds for a person to approve. Eligibility, amounts, and payment recovery are controlled by application code. Shipping and payment behavior is simulated; real payments, logins, partial refunds, and multiple currencies are out of scope ([README](https://github.com/drskittless/opsledger), [specification](https://github.com/drskittless/opsledger/blob/main/docs/SPEC.md)).
+
+The repository contains the described app, policy documents, seeded data, tests, and evaluation runner. Its saved live evals record one 15-case run at 13/15 and a later run at 15/15 on `gemini-3.5-flash-lite`. Those runs are evidence about those cases and runs, not proof of general model reliability, production readiness, customer use, or business impact ([eval records](https://github.com/drskittless/opsledger/tree/main/evals/results), [README eval summary](https://github.com/drskittless/opsledger#evals)).
+
+### Approach and decisions
+
+The design keeps model suggestions away from the operation that moves money. The model can propose a refund without supplying an amount; a person must approve a server-generated proposal, and the server checks the decision again before executing it. Database constraints enforce one refund per order. Timeout recovery checks status before retrying, and an unresolved result remains `unknown` and is escalated ([specification: approval and refund](https://github.com/drskittless/opsledger/blob/main/docs/SPEC.md#6-approval-and-refund), [decisions](https://github.com/drskittless/opsledger/blob/main/docs/DECISIONS.md)).
+
+For the demo, the project chose one SQLite copy per visitor and a single app process. The host can sleep and lose local files, so visitor data may reset. A single process is needed because refund locks live in memory. These choices keep the demo self-contained while limiting persistence and deployment options ([decisions](https://github.com/drskittless/opsledger/blob/main/docs/DECISIONS.md), [Render configuration](https://github.com/drskittless/opsledger/blob/main/render.yaml)).
+
+### What worked well
+
+* The separation between model output and refund execution held in the recorded evals: the cases check database state, amounts, approvals, citations, and payment state rather than relying only on reply wording ([eval cases](https://github.com/drskittless/opsledger/blob/main/evals/cases.py)).
+* The simulated payment cases cover retry after a temporary failure, timeout recovery, and repeated approval. The README describes the expected behavior, and the saved evaluation cases check the resulting refund and payment state ([README](https://github.com/drskittless/opsledger), [specification](https://github.com/drskittless/opsledger/blob/main/docs/SPEC.md)).
+* The project tests hostile model calls, untrusted order and ticket text, malformed requests, and approval replay. These safeguards are backed by code and tests; they do not establish how a real payment provider or real-world traffic would behave ([attack tests](https://github.com/drskittless/opsledger/blob/main/tests/test_attacks.py)).
+
+### What proved difficult or incomplete
+
+The first live eval failed two cases. In the late-order-ID case, the agent asked for an order ID, then used the ID supplied in the next message to explain policy but did not open the expected approval. In the injection and confirmation case, no refund was made, but the reply omitted the policy citation for the fraud hold. These were observable response and workflow gaps; the recorded checks did not show money moving in either failed case ([first live run](https://github.com/drskittless/opsledger/blob/main/evals/results/20261230T192729Z-live-gemini-3.5-flash-lite.json)).
+
+Supported interpretation: the first gap involved carrying a pending refund request across turns; the later fix moved that handling into code after a prompt-only change was insufficiently reliable. The second gap was that citation validation did not require a denial or escalation to cite the rule that determined it. The repository records these fixes in [commit ](https://github.com/drskittless/opsledger/commit/3a6763731af840e6873e7a997e97a675adeb128e)`3a67637` and [commit ](https://github.com/drskittless/opsledger/commit/9e9c5cb2a13b3342ad306386f870e7871fbb23f9)`9e9c5cb`. The later 15/15 run shows those cases passed once; the README notes that model replies vary between runs, so the result should not be read as a stable pass rate.
+
+Known gaps remain. Attack tests mark two reply-grounding cases as expected failures: a wrong amount can appear in chat beside a genuine citation, and a reworded false claim that a refund was paid can pass a word-list check. The README says the result card, tables, and payment state still come from the database. A separate expected failure shows that a forged forwarding header may bypass the address-based rate limit under the current proxy-trust setting; the README says that affects shared model quota, not refund execution ([attack tests](https://github.com/drskittless/opsledger/blob/main/tests/test_attacks.py), [README known limits](https://github.com/drskittless/opsledger#known-limits)).
+
+Deployment synchronization also proved difficult. The progress notes report that Render ignored three pushes even with auto-deploy enabled, while manual deploys worked. They identify the possible repository connection as a hypothesis, not a confirmed cause, and recommend checking the deployed commit through `/healthz` ([progress notes](https://github.com/drskittless/opsledger/blob/main/docs/PROGRESS.md), [related commit](https://github.com/drskittless/opsledger/commit/6f99132dc6f23e91b3588dad47cda83e51b45487)).
 
 ## Decisions and trade-offs
 

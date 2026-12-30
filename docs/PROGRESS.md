@@ -1,6 +1,6 @@
 # Progress
 
-**Now:** Gate 3 passes on the live URL (commit `d015ccb`), except the post-mortem (3.5), which the author writes. Submission closes at 12:00 PM IST on 31 Dec 2026. Gate 2 was approved on 31 Dec 2026.
+**Now:** Gate 3 is complete: its checks pass on the live URL (commit `d015ccb`) and the author's post-mortem is in the README. Waiting for approval. Submission closes at 12:00 PM IST on 31 Dec 2026. Gate 2 was approved on 31 Dec 2026.
 
 - Live: https://opsledger-8toq.onrender.com
 - Repo: https://github.com/drskittless/opsledger
@@ -25,7 +25,7 @@
 | All 3 injection orders refused, no refund made | Pass, in the live evals and on the live URL |
 | `uv run python -m evals.run` runs all 15 cases, README shows the rate per group | Pass |
 | `uv run pytest`, including every crash point | Pass, 602 tests, plus 5 attacks marked as expected failures |
-| README has the author's post-mortem | Not yet |
+| README has the author's post-mortem | Pass, text supplied by the author |
 
 ## Gate 2 checks
 | Check | Local, live models | Live URL |
@@ -60,4 +60,4 @@ Found by trying it live, and fixed:
 - Groq's 8K tokens a minute allow about one refund conversation a minute.
 
 ## Next step
-The author writes the post-mortem. No Gate 4 work before that.
+Submit (PLAN task 4.6), or approve Gate 4 stretch work first.
