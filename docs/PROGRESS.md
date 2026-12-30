@@ -1,6 +1,6 @@
 # Progress
 
-**Now:** Gate 1 approved on 30 Dec 2026. Gate 2 wave A (PLAN tasks 2.1 to 2.4) in progress.
+**Now:** Gate 2 is built and pushed. Its check passes locally with live models. It still has to pass on the live URL, which needs a manual deploy.
 
 - Live: https://opsledger-8toq.onrender.com
 - Repo: https://github.com/drskittless/opsledger
@@ -12,6 +12,27 @@
 - 1.3 and 1.4 Keys created, Render connected.
 - 1.5 One OpenAI-style client handles multi-step tool calls on both providers, and a conversation can move between them in either direction.
 - Gemini free limits confirmed in AI Studio and recorded in PLAN, "Model quota".
+- 2.1 to 2.4 Rules engine, policies and search, seed data, eval cases and runner.
+- 2.5 to 2.8 Refund engine and fake providers, agent loop, screen, routes.
+
+## Gate 2 checks
+| Check | Local, live models | Live URL |
+|---|---|---|
+| Refund without an order ID, then ORD-1002: pop-up for Rs 6,800 | Pass | Not yet |
+| Switch to ORD-1003: first pop-up void, new one for Rs 7,200 | Pass, on Gemini and Groq (model step run by script, not in the page) | Not yet |
+| Double-click approve: one refund, table updates | Pass | Not yet |
+| Conflicting policy: winning and overridden rules cited | Pass, on Gemini and Groq (run by script, not in the page) | Not yet |
+| Question outside the documents: "I don't know" and an escalation | Pass | Not yet |
+| `uv run pytest` | Pass, 291 tests | - |
+
+`uv run python -m evals.run --scripted` passes 15 of 15. That tests the system, not the model. No live eval run has been made yet (task 3.4).
+
+Found by trying it live, and fixed:
+- Two citations in one pair of brackets were rejected, so a correct answer became "I don't know".
+- After a change of order, the model explained the fee but did not open the new pop-up. The code now does it.
+- A section named without brackets did not count as a citation.
+- The decision panel said "Succeeded" for an order that was only checked.
+- A short Gemini 503 ended the reply. It is now tried once more.
 
 ## Gate 1 checks
 | Check | Result |
@@ -23,8 +44,8 @@
 
 ## Known problems
 - Render ignores pushes although Auto-Deploy is on (3 pushes tested). Manual deploys work. Likely cause, not confirmed: Render was given the public repo address without access through its GitHub app. After each push, compare `commit` in `/healthz` with `git log`.
-- For task 2.6: Groq writes order IDs with a non-breaking hyphen (U+2011) and uses other special spaces. Normalise these before checking citations, or correct replies will fail.
-- For task 2.6: Gemini took 2 to 6 seconds per call, so a multi-step reply needs a visible "working" state (2.7).
+- Gemini often answers 503 for a moment, and replies take 7 to 26 seconds. If it stays down, the next message goes to Groq.
+- Groq's 8K tokens a minute allow about one refund conversation a minute.
 
 ## Next step
-After approval: Gate 2, wave A (PLAN tasks 2.1 to 2.4, in parallel).
+Deploy by hand on Render, run the Gate 2 check on the live URL, then stop for approval.
