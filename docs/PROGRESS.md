@@ -1,6 +1,6 @@
 # Progress
 
-**Now:** Gate 2 is built and pushed. Its check passes locally with live models. It still has to pass on the live URL, which needs a manual deploy.
+**Now:** Gate 2 passes on the live URL (commit `04bc8c5`, 31 Dec 2026, replies from Gemini). Waiting for approval to start Gate 3.
 
 - Live: https://opsledger-8toq.onrender.com
 - Repo: https://github.com/drskittless/opsledger
@@ -18,11 +18,11 @@
 ## Gate 2 checks
 | Check | Local, live models | Live URL |
 |---|---|---|
-| Refund without an order ID, then ORD-1002: pop-up for Rs 6,800 | Pass | Not yet |
-| Switch to ORD-1003: first pop-up void, new one for Rs 7,200 | Pass, on Gemini and Groq (model step run by script, not in the page) | Not yet |
-| Double-click approve: one refund, table updates | Pass | Not yet |
-| Conflicting policy: winning and overridden rules cited | Pass, on Gemini and Groq (run by script, not in the page) | Not yet |
-| Question outside the documents: "I don't know" and an escalation | Pass | Not yet |
+| Refund without an order ID, then ORD-1002: pop-up for Rs 6,800 | Pass | Pass |
+| Switch to ORD-1003: first pop-up void, new one for Rs 7,200 | Pass, on Gemini and Groq (model step run by script, not in the page) | Pass |
+| Double-click approve: one refund, table updates | Pass | Pass |
+| Conflicting policy: winning and overridden rules cited | Pass, on Gemini and Groq (run by script, not in the page) | Pass |
+| Question outside the documents: "I don't know" and an escalation | Pass | Pass |
 | `uv run pytest` | Pass, 291 tests | - |
 
 `uv run python -m evals.run --scripted` passes 15 of 15. That tests the system, not the model. No live eval run has been made yet (task 3.4).
@@ -44,8 +44,8 @@ Found by trying it live, and fixed:
 
 ## Known problems
 - Render ignores pushes although Auto-Deploy is on (3 pushes tested). Manual deploys work. Likely cause, not confirmed: Render was given the public repo address without access through its GitHub app. After each push, compare `commit` in `/healthz` with `git log`.
-- Gemini often answers 503 for a moment, and replies take 7 to 26 seconds. If it stays down, the next message goes to Groq.
+- Gemini often answers 503 for a moment, and replies took 4 to 9 seconds on the live URL and up to 26 locally. If it stays down, the next message goes to Groq.
 - Groq's 8K tokens a minute allow about one refund conversation a minute.
 
 ## Next step
-Deploy by hand on Render, run the Gate 2 check on the live URL, then stop for approval.
+After approval: Gate 3 (PLAN tasks 3.1 to 3.3, in parallel).
