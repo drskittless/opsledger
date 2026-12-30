@@ -1,6 +1,6 @@
 # Progress
 
-**Now:** Gate 3 is complete: its checks pass on the live URL (commit `d015ccb`) and the author's post-mortem is in the README. Approved on 31 Dec 2026. Gate 4 (PLAN tasks 4.1 and 4.2) in progress. If Gate 4 goes wrong, go back to `d015ccb`. Submission closes at 12:00 PM IST on 31 Dec 2026. Gate 2 was approved on 31 Dec 2026.
+**Now:** Gate 3 is complete: its checks pass on the live URL (commit `d015ccb`) and the author's post-mortem is in the README. Approved on 31 Dec 2026. Gate 4 tasks 4.1 to 4.4 are done. Left: a manual deploy, a check on the live URL, and the submission. If the new version goes wrong, go back to `d015ccb`. Submission closes at 12:00 PM IST on 31 Dec 2026. Gate 2 was approved on 31 Dec 2026.
 
 - Live: https://opsledger-8toq.onrender.com
 - Repo: https://github.com/drskittless/opsledger
@@ -16,6 +16,16 @@
 - 2.5 to 2.8 Refund engine and fake providers, agent loop, screen, routes.
 - 3.1 to 3.3 Crash tests, attack tests, README without the post-mortem.
 - 3.4 Live evals on Gemini: first run 13 of 15, after two fixes 15 of 15. One commit per fix, named after its case.
+- 4.1 to 4.4 Grounding check, trace view, reply times and cost, README numbers.
+
+## Gate 4 checks
+| Check | Result |
+|---|---|
+| A scripted reply with a wrong number or false citation is blocked, then abstains | Pass |
+| The trace shows section scores, tool JSON, retries and time per step | Pass locally with scripted replies. Not yet on the live URL |
+| README has final pass rates, latency, tokens and cost | Pass: 14 of 15, then 15 of 15 after one fix |
+| `uv run pytest` | Pass, 708 tests, plus 7 known limits marked as expected failures |
+| Both links open without a login, and the form is submitted | Not yet |
 
 ## Gate 3 checks
 | Check | Result |
@@ -60,4 +70,4 @@ Found by trying it live, and fixed:
 - Groq's 8K tokens a minute allow about one refund conversation a minute.
 
 ## Next step
-Submit (PLAN task 4.6), or approve Gate 4 stretch work first.
+Deploy by hand, check the live URL, then submit (PLAN task 4.6). The author walks through the code before the interview (4.5).

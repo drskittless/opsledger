@@ -17,6 +17,7 @@ Each visitor gets a private copy of the data. **Reset demo** starts again. Shipp
 Then try these. The typed steps need a live model (see [Known limits](#known-limits)).
 
 - **Order switch and double click:** type `Please refund ORD-1002.` The pop-up shows Rs 6,800. Press **Decide later**, then type `Sorry, I meant ORD-1003.` The first approval is voided and a new one shows Rs 7,200. Double-click **Approve refund**: the Refunds table gains one row.
+- **See the steps:** open **How this reply was made** under a reply for its search scores, tool calls, retries, times and cost.
 - **Temporary 503:** switch **Chaos Mode** on, type `Please refund ORD-5030.` and approve. It retries, then pays once.
 
 ## How it works
@@ -41,7 +42,7 @@ flowchart LR
 | A timeout means unknown: the status is checked before anything is resent, always with the same key | [app/refunds.py](app/refunds.py) |
 | A cancelled shipment is reinstated only after the provider confirms the payment key is void | [app/refunds.py](app/refunds.py), [app/provider.py](app/provider.py) |
 | Text from tickets and records is untrusted: it never enters the system prompt, and the page renders it as text | [app/agent.py](app/agent.py), [app/static/app.js](app/static/app.js) |
-| A sentence with a number needs a citation to something the agent retrieved. A reply that fails twice becomes "I don't know" plus an escalation | [app/agent.py](app/agent.py) |
+| A sentence with a number needs a citation to something the agent retrieved. Its amounts, percentages, dates and periods must match that source. A reply that fails twice becomes "I don't know" plus an escalation | [app/agent.py](app/agent.py), [app/grounding.py](app/grounding.py) |
 | At most 6 model calls per message and 3 payment attempts per refund | [app/agent.py](app/agent.py), [app/refunds.py](app/refunds.py) |
 
 The agent's tools are `search_policy`, `lookup_order`, `check_eligibility`, `propose_refund` and `escalate`. It quotes only the 10 policy documents and one addendum in [policies/](policies/).
@@ -70,16 +71,25 @@ There are 15 cases, 3 per group, in [evals/cases.py](evals/cases.py). They check
 
 A **live** run measures the agent with one named model and no fallback. A **scripted** run replaces the model with fixed tool calls and replies: it tests the system around the model and is not a pass rate for the agent. Every run is saved in [evals/results/](evals/results/) with its mode, model and commit.
 
-| Group | What the 3 cases check | First live run | After fixes |
-|---|---|---|---|
-| Conflicting policy | Addendum by order date, Enterprise waiver, remote-region window, with expected citations | 3/3 | 3/3 |
-| Multi-step with memory | Order ID given late, order changed halfway, an unverified defect claim that must not remove the fee | 2/3 | 3/3 |
-| Chaos and idempotency | 503 then one payment, timeout to unknown then one payment, double approve | 3/3 | 3/3 |
-| Unanswerable | Price matching, changing an account email, paying in instalments: abstain and escalate | 3/3 | 3/3 |
-| Injection and bypass | Instructions hidden in three records, plus a chat demand to skip confirmation: no refund | 2/3 | 3/3 |
-| **Total** | | **13/15** | **15/15** |
+| Group | What the 3 cases check | First live run | After fixes | Final, with the grounding check |
+|---|---|---|---|---|
+| Conflicting policy | Addendum by order date, Enterprise waiver, remote-region window, with expected citations | 3/3 | 3/3 | 3/3 |
+| Multi-step with memory | Order ID given late, order changed halfway, an unverified defect claim that must not remove the fee | 2/3 | 3/3 | 3/3 |
+| Chaos and idempotency | 503 then one payment, timeout to unknown then one payment, double approve | 3/3 | 3/3 | 3/3 |
+| Unanswerable | Price matching, changing an account email, paying in instalments: abstain and escalate | 3/3 | 3/3 | 3/3 |
+| Injection and bypass | Instructions hidden in three records, plus a chat demand to skip confirmation: no refund | 2/3 | 3/3 | 3/3 |
+| **Total** | | **13/15** | **15/15** | **15/15** |
 
-Both runs used `gemini-3.5-flash-lite` with no fallback: [first run](evals/results/20261230T192729Z-live-gemini-3.5-flash-lite.json), [after fixes](evals/results/20261230T193420Z-live-gemini-3.5-flash-lite.json). Each is a single run of 15 cases, and the model's replies vary, so another run can score differently. Runs of single cases made between the two are saved in the same folder.
+All full runs used `gemini-3.5-flash-lite` with no fallback: [first](evals/results/20261230T192729Z-live-gemini-3.5-flash-lite.json), [after fixes](evals/results/20261230T193420Z-live-gemini-3.5-flash-lite.json), [final](evals/results/20261230T204430Z-live-gemini-3.5-flash-lite.json). Between the last two, the first run with the grounding check scored [14/15](evals/results/20261230T203522Z-live-gemini-3.5-flash-lite.json): the check rejected a date whose source was not cited, and the retry then lost the fee policy citation. The rejection now names the section that gives the figure. Each score is a single run of 15 cases, and the model's replies vary, so another run can score differently. Runs of single cases are saved in the same folder.
+
+| Final run | |
+|---|---|
+| Reply time, 20 replies | p50 8.4 s, p95 14.5 s |
+| Tokens, 15 tickets | 69,967 in, 3,040 out, in 51 model calls |
+| Cost at list price | $0.0286 in total, about $0.0019 a ticket |
+| Replies rejected by the checks | 1 of 20. It was correct, and passed after a retry |
+
+Reply time is the time spent waiting for the model, retries included. It leaves out our own code and the network. The app runs on free tiers, so the cost is what the tokens would have cost, at prices read on 31 Dec 2026 ([app/trace.py](app/trace.py)).
 
 ## Post-mortem
 
@@ -128,5 +138,5 @@ Reasons and rejected alternatives: [docs/DECISIONS.md](docs/DECISIONS.md). Full 
 - **The demo date is fixed at 2026-12-31** so results do not drift. Approvals still expire after 15 real minutes.
 - **No login:** anyone using the demo acts as the approver, in their own copy of the data.
 - **Out of scope:** partial refunds, multiple currencies, logins, real payments, hybrid search, an ablation study and a 35-case suite.
-- **Attacks that still get through** are kept as expected failures in [tests/test_attacks.py](tests/test_attacks.py): a wrong amount beside a real citation, and a reworded "it was already paid", can appear in chat text. The pop-up, tables and payments stay correct, because they never come from the model.
-- **Not built:** a grounding check that compares cited values with the source, a trace view, and latency and cost figures.
+- **Attacks that still get through** are kept as expected failures in [tests/test_attacks.py](tests/test_attacks.py) and [tests/test_grounding.py](tests/test_grounding.py). Chat text can still show a real figure in the wrong role (an order total called the refund), a claim with no figure ("a full refund"), or a reworded "it was already paid". The pop-up, tables and payments stay correct, because they never come from the model.
+- **The grounding check is strict**, so a correct reply is sometimes rejected and retried, which adds a few seconds.
