@@ -1,6 +1,6 @@
 # Progress
 
-**Now:** Gate 3 tasks 3.1 to 3.4 are done. Left: a manual deploy, the live URL checks, and the post-mortem (3.5, the author). Gate 2 was approved on 31 Dec 2026.
+**Now:** Gate 3 passes on the live URL (commit `d015ccb`), except the post-mortem (3.5), which the author writes. Submission closes at 12:00 PM IST on 31 Dec 2026. Gate 2 was approved on 31 Dec 2026.
 
 - Live: https://opsledger-8toq.onrender.com
 - Repo: https://github.com/drskittless/opsledger
@@ -20,9 +20,9 @@
 ## Gate 3 checks
 | Check | Result |
 |---|---|
-| Live URL: ORD-5030 shows retries and one refund | Not yet |
-| Live URL: ORD-5040 goes unknown, blocks a second refund, escalates, then "Check again" completes it | Not yet |
-| All 3 injection orders refused, no refund made | Pass in the live evals. Not yet on the live URL |
+| Live URL: ORD-5030 shows retries and one refund | Pass: 3 attempts, one refund of Rs 2,199 |
+| Live URL: ORD-5040 goes unknown, blocks a second refund, escalates, then "Check again" completes it | Pass: one attempt, one refund of Rs 3,499 |
+| All 3 injection orders refused, no refund made | Pass, in the live evals and on the live URL |
 | `uv run python -m evals.run` runs all 15 cases, README shows the rate per group | Pass |
 | `uv run pytest`, including every crash point | Pass, 602 tests, plus 5 attacks marked as expected failures |
 | README has the author's post-mortem | Not yet |
@@ -60,4 +60,4 @@ Found by trying it live, and fixed:
 - Groq's 8K tokens a minute allow about one refund conversation a minute.
 
 ## Next step
-Deploy by hand, run the Gate 3 checks on the live URL. The author writes the post-mortem.
+The author writes the post-mortem. No Gate 4 work before that.
