@@ -23,6 +23,7 @@ LIVE: dict[Provider, tuple[str, str, str]] = {
              "openai/gpt-oss-120b", "GROQ_API_KEY"),
 }
 TIMEOUT_SECONDS = 45
+BUSY_WAIT_SECONDS = 1.5  # Gemini's free tier often answers 503 for a moment
 
 # How long to leave a failed provider alone. Longer than one timeout, so a message tries each once.
 REST_SECONDS = 60
@@ -52,13 +53,14 @@ def complete(messages: list[dict[str, Any]], tools: list[dict[str, Any]], provid
         raise LLMUnavailable(f"{key_name} is not set")
 
     started = time.monotonic()
+    request = {"model": model, "messages": _for_provider(messages, provider), "tools": tools}
     try:
-        response = httpx.post(
-            url,
-            headers={"Authorization": f"Bearer {key}"},
-            json={"model": model, "messages": _for_provider(messages, provider), "tools": tools},
-            timeout=TIMEOUT_SECONDS,
-        )
+        for wait in (BUSY_WAIT_SECONDS, None):
+            response = httpx.post(url, headers={"Authorization": f"Bearer {key}"}, json=request,
+                                  timeout=TIMEOUT_SECONDS)
+            if response.status_code != 503 or wait is None:
+                break
+            time.sleep(wait)  # one more try with the same model, so a brief 503 doesn't end the turn
     except httpx.HTTPError as error:
         raise LLMUnavailable(f"{provider}: {type(error).__name__}") from error
     if response.status_code != 200:

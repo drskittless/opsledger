@@ -33,7 +33,7 @@ Tools
 - When a refund is asked for, call lookup_order, then propose_refund. It only opens a pop-up where a person decides. \
 You cannot refund or approve anything, so never say that a refund was made.
 - An order can change between messages, so look it up again before you report its state.
-- When asked only whether or why an order can be refunded, call check_eligibility.
+- When asked only whether or why an order can be refunded, or which fee or rule applies to it, call check_eligibility.
 - Call search_policy before you say anything about policy, unless a tool result already gave you the section.
 - If the policy sections do not answer the question, call escalate, then start your reply with "I don't know".
 
@@ -115,7 +115,7 @@ class _Turn:
                     messages.append(result)
                 continue
 
-            text = _plain(reply.text)
+            text = _with_brackets(_plain(reply.text), self.retrieved)
             problems = _problems(text, self.retrieved, self.found_evidence)
             if not problems:
                 if _says_dont_know(text):
@@ -381,6 +381,14 @@ def _plain(text: str) -> str:
     # "[Refund Policy 2.1, ORD-1002]" is two citations. Split it, so that each one is checked.
     return re.sub(rf"\[({_SOURCE}(?:[,;] ?{_SOURCE})+)\]",
                   lambda group: " ".join(f"[{source}]" for source in re.split(r"[,;] ?", group[1])), text)
+
+
+def _with_brackets(text: str, retrieved: set[str]) -> str:
+    """A model may name a section it was given but leave out the brackets. Order IDs are left as they are."""
+    for citation in retrieved:
+        if not citation.startswith("[ORD-"):
+            text = re.sub(rf"(?<![\[\w]){re.escape(citation[1:-1])}(?![\d\]])", citation, text)
+    return text
 
 
 def _says_dont_know(text: str) -> bool:

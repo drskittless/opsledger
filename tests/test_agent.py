@@ -233,6 +233,17 @@ def test_odd_hyphens_and_spaces_are_normalised_and_saved_that_way(db, say):
     assert rows(db, "SELECT text FROM messages ORDER BY id DESC LIMIT 1") == [(result.text,)]
 
 
+def test_a_retrieved_section_named_without_brackets_becomes_a_citation(say):
+    check = [on("check_eligibility", "ORD-1003")]
+    result = say("Which fee applies to ORD-1003?", check,
+                 "ORD-1003 pays 10% [Addendum 2026-11 1.1]. That replaces Restocking Fees 2.1.")
+    assert result.text == "ORD-1003 pays 10% [Addendum 2026-11 1.1]. That replaces [Restocking Fees 2.1]."
+
+
+def test_a_section_never_retrieved_gets_no_brackets():
+    assert agent._with_brackets("See Cancellations 2.1.", {"[Refund Policy 2.1]"}) == "See Cancellations 2.1."
+
+
 KNOWN = {"[Refund Policy 2.1]", "[Restocking Fees 2.1]", "[ORD-1002]"}
 
 
