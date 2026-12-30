@@ -253,7 +253,9 @@ async function sendMessage(text) {
     const result = await api("/api/chat", { ticket_id: state.ticket.id, text });
     if (result.decision) {
       decision = result.decision;
-      approvalId = result.approval?.id ?? null;
+      // A question about the same order opens no new approval, but the earlier one still stands.
+      const earlier = state.approval?.order_id === decision.order_id ? state.approval.id : null;
+      approvalId = result.approval?.id ?? earlier;
     }
   } catch (error) {
     byId("text").value = text; // so nothing has to be typed twice

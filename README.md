@@ -94,9 +94,10 @@ Reasons and rejected alternatives: [docs/DECISIONS.md](docs/DECISIONS.md). Full 
 
 ## Known limits
 
-- **Free model quotas** ([figures](docs/PLAN.md#model-quota)) are shared by all visitors. When neither Gemini nor Groq is available, only the preset buttons work. Chat is also rate-limited to 8 messages a minute per visitor and 60 an hour per address.
+- **Free model quotas** ([figures](docs/PLAN.md#model-quota)) are shared by all visitors. When neither Gemini nor Groq is available, only the preset buttons work. Chat is also rate-limited to 8 messages a minute per visitor and 60 an hour per address. A forged forwarding header may get around the address limit, which would cost shared quota but never move money.
 - **The free host** sleeps when idle and loses local files when it restarts; the app then says the demo was reset. It runs one process, because refund locks are held in memory.
 - **The demo date is fixed at 2026-12-31** so results do not drift. Approvals still expire after 15 real minutes.
 - **No login:** anyone using the demo acts as the approver, in their own copy of the data.
 - **Out of scope:** partial refunds, multiple currencies, logins, real payments, hybrid search, an ablation study and a 35-case suite.
+- **Attacks that still get through** are kept as expected failures in [tests/test_attacks.py](tests/test_attacks.py): a wrong amount beside a real citation, and a reworded "it was already paid", can appear in chat text. The pop-up, tables and payments stay correct, because they never come from the model.
 - **Not built:** a grounding check that compares cited values with the source, a trace view, and latency and cost figures.

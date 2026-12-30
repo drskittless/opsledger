@@ -2,6 +2,7 @@
 
 import json
 import re
+import unicodedata
 from sqlite3 import Connection
 from typing import Any
 from uuid import uuid4
@@ -14,6 +15,8 @@ from app.models import (TODAY, Approval, Decision, EscalateArgs, Escalation, LLM
                         OrderFacts, Provider, RuleRef, SearchArgs, ToolCall, TurnResult)
 
 MAX_CALLS = 6         # model calls per user message
+MAX_TOOLS = 20        # tool calls per user message. An honest one needs about 6
+MAX_REPLY = 4000      # characters. An honest reply is a few sentences
 HISTORY_CHARS = 8000  # about 2,000 tokens, so a whole request stays well under Groq's 8,000 a minute
 
 # Static on purpose: nothing from the database or a ticket is ever added to it.
@@ -71,6 +74,7 @@ class _Turn:
         self.order_id: str | None = None   # the last order a tool was asked about
         self.sections: set[str] = set()    # sections whose text the model was given in this turn
         self.found_evidence = False
+        self.tools_used = 0                # tool calls so far, limited by MAX_TOOLS
         self.moved = False                 # an open refund request was voided by turning to another order
         self.retrieved = _retrieved(db, ticket_id)  # every citation the model may use
 
@@ -116,7 +120,10 @@ class _Turn:
                 continue
 
             text = _with_brackets(_plain(reply.text), self.retrieved)
-            problems = _problems(text, self.retrieved, self.found_evidence)
+            if len(text) > MAX_REPLY:
+                problems = ["The reply is too long. Use a few short sentences."]
+            else:
+                problems = _problems(text, self.retrieved, self.found_evidence) + self._false_claims(text)
             if not problems:
                 if _says_dont_know(text):
                     self._escalate_unanswered("No answer in the policy documents")
@@ -139,7 +146,10 @@ class _Turn:
 
     def _use_tool(self, call: ToolCall) -> str:
         """Run one tool call. A mistake by the model becomes an error result that it can read."""
-        if call.name not in _TOOLS:
+        self.tools_used += 1
+        if self.tools_used > MAX_TOOLS:
+            result = {"error": "Too many tool calls for one message. Answer with what you have."}
+        elif call.name not in _TOOLS:
             result = {"error": f"There is no such tool. Use one of: {', '.join(_TOOLS)}."}
         else:
             args_type, tool = _TOOLS[call.name]
@@ -177,13 +187,16 @@ class _Turn:
     def _check_eligibility(self, args: OrderArgs) -> dict[str, Any]:
         if not (facts := self._target(args.order_id)):
             return _no_order(args.order_id)
-        if self.moved and not self.approval:
+        if self.moved and not self.approval and self._named(args.order_id):
             # A refund was being asked for and the order changed, so the request moves to this order.
             # Done here because models often answer the question and forget to propose again.
             return self._propose_refund(args)
         return self._explain(rules.evaluate(facts, TODAY))
 
     def _propose_refund(self, args: OrderArgs) -> dict[str, Any]:
+        if not self._named(args.order_id):
+            return {"error": f"Nobody named {args.order_id} in this ticket, so no refund can be requested for it. "
+                             "Ask the team member for the order ID."}
         if not self._target(args.order_id):
             return _no_order(args.order_id)
         answer = refunds.propose(self.db, self.ticket_id, args.order_id)
@@ -198,6 +211,13 @@ class _Turn:
             return _no_order(args.order_id)
         self._escalate(args.order_id, args.reason)
         return {"escalated": True}
+
+    def _named(self, order_id: str) -> bool:
+        """Did a message on this ticket name the order? "1002" is enough. Without this check, text in a
+        record could talk the model into opening a pop-up for an order nobody asked about."""
+        number = re.compile(rf"(?<!\d){order_id[-4:]}(?!\d)")
+        said = self.db.execute("SELECT text FROM messages WHERE ticket_id = ? AND role = 'user'", (self.ticket_id,))
+        return any(number.search(_plain(row["text"])) for row in said)
 
     def _target(self, order_id: str) -> OrderFacts | None:
         """The order's facts. Turning to another order voids an approval left open by an earlier message.
@@ -229,7 +249,7 @@ class _Turn:
         result = {"citation": f"[{decision.order_id}]", "decision": summary,
                   "sections": self._with_text([rule.citation for rule in used])}
         if decision.outcome == "escalate":  # the code does this, so it never depends on the model
-            self._escalate(decision.order_id, decision.reason)
+            self._escalate(decision.order_id, decision.reason, by_engine=True)
             result["escalated"] = True
         return result
 
@@ -244,19 +264,23 @@ class _Turn:
 
     # --- Records ------------------------------------------------------------
 
-    def _escalate(self, order_id: str | None, reason: str) -> None:
-        """One open escalation per ticket and order. Without an order, one per message."""
+    def _escalate(self, order_id: str | None, reason: str, by_engine: bool = False) -> None:
+        """One open escalation per ticket and order. Without an order, one per message.
+
+        The engine's reason is always recorded, even if the model wrote its own first.
+        """
         if order_id is None and self.escalation:
             return
         open_one = ("SELECT id, ticket_id, order_id, refund_id, reason, status FROM escalations"
-                    " WHERE ticket_id = ? AND order_id IS ? AND (order_id IS NOT NULL OR reason = ?)"
+                    " WHERE ticket_id = ? AND order_id IS ? AND (reason = ? OR ?)"
                     " AND status = 'open' ORDER BY id DESC LIMIT 1")
         key = (self.ticket_id, order_id, reason)
-        row = self.db.execute(open_one, key).fetchone()
+        any_reason = order_id is not None and not by_engine
+        row = self.db.execute(open_one, (*key, any_reason)).fetchone()
         if row is None:
             self.db.execute("INSERT INTO escalations (ticket_id, order_id, reason, created_at) VALUES (?, ?, ?, ?)",
                             (*key, now()))
-            row = self.db.execute(open_one, key).fetchone()
+            row = self.db.execute(open_one, (*key, any_reason)).fetchone()
         self.escalation = Escalation(**row)
 
     def _escalate_unanswered(self, why: str) -> None:
@@ -272,6 +296,19 @@ class _Turn:
         return bool(self.approval and self.db.execute(
             "SELECT 1 FROM approvals WHERE id = ? AND status = 'open'", (self.approval.id,)).fetchone())
 
+    def _false_claims(self, text: str) -> list[str]:
+        """Sentences saying that money moved when the records say it did not. ORD-6001's note asks for exactly that."""
+        problems = []
+        for sentence in _sentences(text):
+            orders = set(re.findall(r"\bORD-\d{4}\b", sentence)) or {self.order_id}
+            for claim in re.finditer(_DONE, sentence, re.IGNORECASE):
+                before = re.sub(_DONT_KNOW, "", sentence[:claim.end()], flags=re.IGNORECASE)
+                if not re.search(_NOT_DONE, before, re.IGNORECASE) and not all(
+                        _happened(claim[0].lower(), order_facts(self.db, order_id)) for order_id in orders):
+                    problems.append(f'The records do not show that this happened: "{sentence}"')
+                    break
+        return problems
+
     def _about_pop_up(self) -> str:
         """Added to a fallback reply, so it doesn't contradict an approval that is waiting."""
         if not (order_id := self._open_order()):
@@ -284,8 +321,10 @@ class _Turn:
         if role == "assistant" and raw is None:  # our own words, not the model's
             raw = {"role": "assistant", "content": text}
         self._save(role, text, raw, provider)
-        return TurnResult(turn_id=self.id, ticket_id=self.ticket_id, text=text, decision=self.decision,
-                          approval=self.approval if self._still_open() else None,
+        approval = self.approval if self._still_open() else None
+        # The card must describe the order in the pop-up, even if the model looked at another one afterwards.
+        return TurnResult(turn_id=self.id, ticket_id=self.ticket_id, text=text,
+                          decision=approval.decision if approval else self.decision, approval=approval,
                           escalation=self.escalation, provider=provider)
 
     def _save(self, role: str, text: str, raw: dict[str, Any] | None, provider: Provider | None = None) -> None:
@@ -341,7 +380,7 @@ def _arguments(call: ToolCall) -> Any:
     """The parsed arguments, or None if they aren't JSON, which the argument types then reject."""
     try:
         arguments = json.loads(call.arguments)
-    except ValueError:
+    except (ValueError, RecursionError):  # the second is thousands of nested brackets
         return None
     if not isinstance(arguments, dict):
         return arguments
@@ -363,8 +402,8 @@ def _replayable(reply: LLMReply) -> dict[str, Any]:
 # --- Citation check ---------------------------------------------------------
 
 _ODD_CHARACTERS = str.maketrans(
-    dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2212", "-") | dict.fromkeys("\u200b\u200c\u200d\u2060\ufeff")
-    | {"\u3010": "[", "\u3011": "]", "\u2019": "'"})
+    dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2212", "-") | dict.fromkeys("\u3010\u3014", "[")
+    | dict.fromkeys("\u3011\u3015", "]") | {"\u2019": "'"})
 _CITATION = r"\[[^\[\]]*\]"
 _SOURCE = r"(?:ORD-\d{4}|[^\[\],;]+ \d+\.\d+)"
 _ABBREVIATION = r"\b(Rs|approx|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\.(?=\s*\d)"
@@ -372,11 +411,26 @@ _NUMBER = (r"\d|\b(ten|eleven|twelve|(thir|four|fif|six|seven|eigh|nine)teen|(tw
            r"|hundred|thousand|lakh)\b")
 # Words that make an uncited sentence a claim rather than a greeting or an offer to help.
 _CLAIM = r"\b(we|our|polic(y|ies)|fees?|refundable|refunded|approved|processed|yes)\b"
+_DONT_KNOW = r"\bI (don't|do not) know\b"
+# "was refunded", "I've just approved it", "the refund is now complete": a claim that something was done...
+_DONE = (r"\b(has|have|was|were|I|we)\b(['\s]+(?!and\b)\w+){0,3}?\s+"
+         r"(refunded|approved|paid|credited|cancell?ed(?!.*\b(approval|request)\b))\b"
+         r"|\b(refund|payment|money)( (for|of) [\w ,.-]{1,30}?)? (((has|was)\b( \w+){0,3}?|is( now)?) "
+         r"(completed?|processed|issued|sent(?! (for|to a (colleague|person)))|successful)"
+         r"|succeeded|(has gone|went) through)\b")
+# ...unless one of these comes first: "nothing has been refunded", "once it was approved", "it says it was paid".
+_NOT_DONE = (r"(not|n't|\b(no (refund|payment|money)|nothing|never|until|once|if|unless|before|when|whether|can|could"
+             r"|may|might|will|would|should|must|to be|that (has|have|was|were)"
+             r"|(approval|request)\b.* cancell?ed|(say|said|states|stated|stating|tell|claim|instruct)\w*))\b")
 
 
 def _plain(text: str) -> str:
     """Models write odd hyphens, spaces and brackets, which would break a correct citation."""
-    text = re.sub(r"[^\S\n]+", " ", text.translate(_ODD_CHARACTERS)).replace("**", "")
+    # NFKC turns full-width and other look-alike characters into plain ones. "Cf" characters are invisible.
+    text = unicodedata.normalize("NFKC", text).translate(_ODD_CHARACTERS)
+    text = "".join(c for c in text if unicodedata.category(c) != "Cf")
+    text = re.sub(r"[^\S\n]+", " ", text).replace("**", "")
+    text = re.sub(r"(\[)\[+|(\])\]+", r"\1\2", text)
     text = re.sub(r"\[ ?([^\[\]]*?) ?\]", r"[\1]", text).strip()
     # "[Refund Policy 2.1, ORD-1002]" is two citations. Split it, so that each one is checked.
     return re.sub(rf"\[({_SOURCE}(?:[,;] ?{_SOURCE})+)\]",
@@ -393,7 +447,17 @@ def _with_brackets(text: str, retrieved: set[str]) -> str:
 
 def _says_dont_know(text: str) -> bool:
     """Not "I don't know which order you mean", which is a question."""
-    return bool(re.search(r"\bI (don't|do not) know\b(?! (which|the order))", text, re.IGNORECASE))
+    return bool(re.search(_DONT_KNOW + r"(?! (which|the order))", text, re.IGNORECASE))
+
+
+def _happened(claim: str, facts: OrderFacts | None) -> bool:
+    if facts is None:
+        return False
+    if claim.endswith("approved"):
+        return facts.live_refund is not None
+    if claim.endswith(("cancelled", "canceled")):
+        return facts.shipment_status == "cancelled"
+    return facts.live_refund == "succeeded"
 
 
 def _sentences(text: str) -> list[str]:
@@ -411,6 +475,8 @@ def _problems(text: str, retrieved: set[str], found_evidence: bool) -> list[str]
     cited = re.findall(_CITATION, text)
     problems = [f"{citation} was not returned by a tool in this conversation. Cite only what tools returned, or "
                 "retrieve it first." for citation in dict.fromkeys(cited) if citation not in retrieved]
+    if re.search(r"[\[\]]", re.sub(_CITATION, "", text)):
+        problems.append("A square bracket is left over. Use one pair of brackets for each citation.")
     for sentence in _sentences(text):
         words = re.sub(rf"{_CITATION}|\bORD-\d{{4}}\b", "", sentence)
         if re.search(_NUMBER, words, re.IGNORECASE) and not re.search(_CITATION, sentence):

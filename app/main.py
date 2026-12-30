@@ -6,13 +6,14 @@ import time
 from collections import defaultdict, deque
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
-from pathlib import Path
+from pathlib import Path as FilePath
 from threading import Lock
 from typing import Annotated
 from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Path, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -24,8 +25,10 @@ from data import seed
 
 load_dotenv()  # local .env only. On Render the keys are already in the environment
 
-STATIC = Path(__file__).parent / "static"
+STATIC = FilePath(__file__).parent / "static"
 COOKIE = "opsledger_session"
+MAX_ID = 2**63 - 1  # the largest number SQLite can hold
+RecordId = Annotated[int, Path(ge=1, le=MAX_ID)]
 # Chat messages allowed as (count, seconds). They protect the small free model quota we all share.
 SESSION_LIMIT = (8, 60)
 ADDRESS_LIMIT = (60, 3600)
@@ -49,7 +52,10 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 async def check_request(request: Request, call_next) -> Response:
     """Every POST must be JSON from our own page, so another site can't click Approve for you."""
     if request.method == "POST":
-        origin = urlsplit(request.headers.get("origin", "")).netloc
+        try:
+            origin = urlsplit(request.headers.get("origin", "")).netloc
+        except ValueError:  # not a URL at all, such as "https://["
+            origin = ""
         if not origin or origin != request.headers.get("host"):
             return JSONResponse({"detail": "Cross-site request refused."}, 403)
         if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
@@ -60,6 +66,12 @@ async def check_request(request: Request, call_next) -> Response:
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
     return response
+
+
+@app.exception_handler(RequestValidationError)
+def invalid_request(_: Request, __: RequestValidationError) -> JSONResponse:
+    """The default reply repeats the input, which fails for input that JSON can't hold (NaN, half a character)."""
+    return JSONResponse({"detail": "That request was not valid."}, 422)
 
 
 def visitor_db(request: Request) -> Iterator[sqlite3.Connection]:
@@ -142,7 +154,8 @@ def open_ticket(body: TicketIn, request: Request, db: VisitorDb) -> TicketOut:
 
 @app.post("/api/chat")
 def chat(body: ChatIn, request: Request, db: VisitorDb) -> TurnResult:
-    if not db.execute("SELECT 1 FROM tickets WHERE id = ?", (body.ticket_id,)).fetchone():
+    if abs(body.ticket_id) > MAX_ID or not db.execute(
+            "SELECT 1 FROM tickets WHERE id = ?", (body.ticket_id,)).fetchone():
         raise HTTPException(404, "There is no such ticket.")
     session = request.cookies[COOKIE]
     _start_chat(session, request.client.host if request.client else "unknown")
@@ -153,7 +166,7 @@ def chat(body: ChatIn, request: Request, db: VisitorDb) -> TurnResult:
 
 
 @app.post("/api/approvals/{approval_id}/approve")
-def approve(approval_id: int, request: Request, db: VisitorDb) -> Refund:
+def approve(approval_id: RecordId, request: Request, db: VisitorDb) -> Refund:
     """The only way a refund starts. A second click waits for the first, then gets the same refund."""
     with sandbox.lock(request.cookies[COOKIE]):
         first_click = _approval_status(db, approval_id) == "open"
@@ -167,7 +180,7 @@ def approve(approval_id: int, request: Request, db: VisitorDb) -> Refund:
 
 
 @app.post("/api/approvals/{approval_id}/reject")
-def reject(approval_id: int, request: Request, db: VisitorDb) -> Approval:
+def reject(approval_id: RecordId, request: Request, db: VisitorDb) -> Approval:
     with sandbox.lock(request.cookies[COOKIE]):
         _approval_status(db, approval_id)
         try:
@@ -179,7 +192,7 @@ def reject(approval_id: int, request: Request, db: VisitorDb) -> Approval:
 
 
 @app.post("/api/refunds/{refund_id}/check")
-def check_again(refund_id: int, request: Request, db: VisitorDb) -> Refund:
+def check_again(refund_id: RecordId, request: Request, db: VisitorDb) -> Refund:
     with sandbox.lock(request.cookies[COOKIE]):
         row = db.execute("SELECT status FROM refunds WHERE id = ?", (refund_id,)).fetchone()
         if row is None:
