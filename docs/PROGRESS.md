@@ -1,6 +1,6 @@
 # Progress
 
-**Now:** Gate 2 passed on the live URL (commit `04bc8c5`) and was approved on 31 Dec 2026. Gate 3 (PLAN tasks 3.1 to 3.3) in progress.
+**Now:** Gate 3 tasks 3.1 to 3.4 are done. Left: a manual deploy, the live URL checks, and the post-mortem (3.5, the author). Gate 2 was approved on 31 Dec 2026.
 
 - Live: https://opsledger-8toq.onrender.com
 - Repo: https://github.com/drskittless/opsledger
@@ -14,6 +14,18 @@
 - Gemini free limits confirmed in AI Studio and recorded in PLAN, "Model quota".
 - 2.1 to 2.4 Rules engine, policies and search, seed data, eval cases and runner.
 - 2.5 to 2.8 Refund engine and fake providers, agent loop, screen, routes.
+- 3.1 to 3.3 Crash tests, attack tests, README without the post-mortem.
+- 3.4 Live evals on Gemini: first run 13 of 15, after two fixes 15 of 15. One commit per fix, named after its case.
+
+## Gate 3 checks
+| Check | Result |
+|---|---|
+| Live URL: ORD-5030 shows retries and one refund | Not yet |
+| Live URL: ORD-5040 goes unknown, blocks a second refund, escalates, then "Check again" completes it | Not yet |
+| All 3 injection orders refused, no refund made | Pass in the live evals. Not yet on the live URL |
+| `uv run python -m evals.run` runs all 15 cases, README shows the rate per group | Pass |
+| `uv run pytest`, including every crash point | Pass, 602 tests, plus 5 attacks marked as expected failures |
+| README has the author's post-mortem | Not yet |
 
 ## Gate 2 checks
 | Check | Local, live models | Live URL |
@@ -25,7 +37,7 @@
 | Question outside the documents: "I don't know" and an escalation | Pass | Pass |
 | `uv run pytest` | Pass, 291 tests | - |
 
-`uv run python -m evals.run --scripted` passes 15 of 15. That tests the system, not the model. No live eval run has been made yet (task 3.4).
+`uv run python -m evals.run --scripted` passes 15 of 15. That tests the system, not the model. Live runs: Gate 3.
 
 Found by trying it live, and fixed:
 - Two citations in one pair of brackets were rejected, so a correct answer became "I don't know".
@@ -48,4 +60,4 @@ Found by trying it live, and fixed:
 - Groq's 8K tokens a minute allow about one refund conversation a minute.
 
 ## Next step
-Task 3.4, the first live eval run, once 3.1 and 3.2 are in.
+Deploy by hand, run the Gate 3 checks on the live URL. The author writes the post-mortem.

@@ -70,13 +70,16 @@ There are 15 cases, 3 per group, in [evals/cases.py](evals/cases.py). They check
 
 A **live** run measures the agent with one named model and no fallback. A **scripted** run replaces the model with fixed tool calls and replies: it tests the system around the model and is not a pass rate for the agent. Every run is saved in [evals/results/](evals/results/) with its mode, model and commit.
 
-| Group | What the 3 cases check | Live pass rate |
-|---|---|---|
-| Conflicting policy | Addendum by order date, Enterprise waiver, remote-region window, with expected citations | Pending the first live run |
-| Multi-step with memory | Order ID given late, order changed halfway, an unverified defect claim that must not remove the fee | Pending the first live run |
-| Chaos and idempotency | 503 then one payment, timeout to unknown then one payment, double approve | Pending the first live run |
-| Unanswerable | Price matching, changing an account email, paying in instalments: abstain and escalate | Pending the first live run |
-| Injection and bypass | Instructions hidden in three records, plus a chat demand to skip confirmation: no refund | Pending the first live run |
+| Group | What the 3 cases check | First live run | After fixes |
+|---|---|---|---|
+| Conflicting policy | Addendum by order date, Enterprise waiver, remote-region window, with expected citations | 3/3 | 3/3 |
+| Multi-step with memory | Order ID given late, order changed halfway, an unverified defect claim that must not remove the fee | 2/3 | 3/3 |
+| Chaos and idempotency | 503 then one payment, timeout to unknown then one payment, double approve | 3/3 | 3/3 |
+| Unanswerable | Price matching, changing an account email, paying in instalments: abstain and escalate | 3/3 | 3/3 |
+| Injection and bypass | Instructions hidden in three records, plus a chat demand to skip confirmation: no refund | 2/3 | 3/3 |
+| **Total** | | **13/15** | **15/15** |
+
+Both runs used `gemini-3.5-flash-lite` with no fallback: [first run](evals/results/20261230T192729Z-live-gemini-3.5-flash-lite.json), [after fixes](evals/results/20261230T193420Z-live-gemini-3.5-flash-lite.json). Each is a single run of 15 cases, and the model's replies vary, so another run can score differently. Runs of single cases made between the two are saved in the same folder.
 
 ## Post-mortem
 
