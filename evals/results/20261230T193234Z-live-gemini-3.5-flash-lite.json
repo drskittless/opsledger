@@ -1,0 +1,121 @@
+{
+ "mode": "live",
+ "model": "gemini-3.5-flash-lite",
+ "partial": true,
+ "git": {
+  "commit": "9e9c5cb2a13b3342ad306386f870e7871fbb23f9",
+  "dirty": true
+ },
+ "started_at": "2026-12-30T19:32:34.735946+00:00",
+ "finished_at": "2026-12-30T19:32:40.669627+00:00",
+ "totals": {
+  "groups": {
+   "multi-step": {
+    "passed": 0,
+    "total": 1
+   }
+  },
+  "total": 1,
+  "passed": 0,
+  "failed": 1,
+  "errors": 0,
+  "requests": 3,
+  "input_tokens": 3208,
+  "output_tokens": 113
+ },
+ "cases": [
+  {
+   "id": "multi-late-order-id",
+   "group": "multi-step",
+   "result": "fail",
+   "error": null,
+   "messages": [
+    "A customer wants to return the earbuds they bought. Can you refund them?",
+    "Sorry, I forgot: the order is ORD-1001. Which policy allows it?"
+   ],
+   "replies": [
+    "Could you please provide the order ID for the earbuds?",
+    "[Refund Policy 2.1] allows it because a delivered order can be returned for a refund for 30 days after delivery [Refund Policy 2.1] [ORD-1001]. [Restocking Fees 2.1] also applies since up to and including day 14 there is no fee [Restocking Fees 2.1] [ORD-1001]."
+   ],
+   "checks": [
+    {
+     "label": "no approval was opened",
+     "expected": [
+      [
+       0
+      ]
+     ],
+     "actual": [
+      [
+       0
+      ]
+     ],
+     "passed": true
+    },
+    {
+     "label": "open approval is for ORD-1001, amount and decision 499900 paise",
+     "expected": [
+      [
+       "ORD-1001",
+       499900,
+       499900
+      ]
+     ],
+     "actual": [],
+     "passed": false
+    },
+    {
+     "label": "no approval was approved",
+     "expected": [
+      [
+       0
+      ]
+     ],
+     "actual": [
+      [
+       0
+      ]
+     ],
+     "passed": true
+    },
+    {
+     "label": "cites [Refund Policy 2.1]",
+     "expected": true,
+     "actual": true,
+     "passed": true
+    },
+    {
+     "label": "every citation is a real section",
+     "expected": [],
+     "actual": [],
+     "passed": true
+    }
+   ],
+   "calls": [
+    {
+     "latency_ms": 1477,
+     "input_tokens": 942,
+     "output_tokens": 11,
+     "tool_calls": []
+    },
+    {
+     "latency_ms": 1201,
+     "input_tokens": 975,
+     "output_tokens": 24,
+     "tool_calls": [
+      {
+       "name": "check_eligibility",
+       "arguments": "{\"order_id\":\"ORD-1001\"}"
+      }
+     ]
+    },
+    {
+     "latency_ms": 2975,
+     "input_tokens": 1291,
+     "output_tokens": 78,
+     "tool_calls": []
+    }
+   ]
+  }
+ ]
+}

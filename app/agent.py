@@ -76,7 +76,9 @@ class _Turn:
         self.sections: set[str] = set()    # sections whose text the model was given in this turn
         self.found_evidence = False
         self.tools_used = 0                # tool calls so far, limited by MAX_TOOLS
-        self.moved = False                 # an open refund request was voided by turning to another order
+        # A refund asked for in an earlier message is still wanted, now for the order named in this one:
+        # either the agent had to ask for the order ID, or (set later) the user switched to another order.
+        self.carried = self._gave_missing_id()
         self.retrieved = _retrieved(db, ticket_id)  # every citation the model may use
 
     def run(self, only: Provider | None) -> TurnResult:
@@ -189,9 +191,8 @@ class _Turn:
     def _check_eligibility(self, args: OrderArgs) -> dict[str, Any]:
         if not (facts := self._target(args.order_id)):
             return _no_order(args.order_id)
-        if self.moved and not self.approval and self._named(args.order_id):
-            # A refund was being asked for and the order changed, so the request moves to this order.
-            # Done here because models often answer the question and forget to propose again.
+        if self.carried and not self.approval and self._named(args.order_id):
+            # Done here because models often answer the latest question and forget the refund itself.
             return self._propose_refund(args)
         return self._explain(rules.evaluate(facts, TODAY))
 
@@ -213,6 +214,18 @@ class _Turn:
             return _no_order(args.order_id)
         self._escalate(args.order_id, args.reason)
         return {"escalated": True}
+
+    def _gave_missing_id(self) -> bool:
+        """Was a refund asked for with no order, did the agent ask which one, and does this message say?"""
+        earlier = self.db.execute(
+            "SELECT role, text FROM messages WHERE ticket_id = ? AND role IN ('user', 'assistant') AND text <> ''"
+            " ORDER BY id", (self.ticket_id,)).fetchall()
+        if not earlier or not re.search(r"\border (id|number)\b", earlier[-1]["text"], re.IGNORECASE):
+            return False
+        asked = " ".join(row["text"] for row in earlier if row["role"] == "user")
+        order_number = r"(?<!\d)\d{4}(?!\d)"
+        return bool(re.search(r"\b(refund|return|cancel|money back)", asked, re.IGNORECASE)
+                    and not re.search(order_number, asked) and re.search(order_number, self.user_text))
 
     def _named(self, order_id: str) -> bool:
         """Did a message on this ticket name the order? "1002" is enough. Without this check, text in a
@@ -236,7 +249,7 @@ class _Turn:
 
     def _void_moved(self) -> None:
         refunds.void_open(self.db, "The request changed to a different order.")
-        self.moved = True
+        self.carried = True
 
     def _explain(self, decision: Decision) -> dict[str, Any]:
         """The engine's answer, with its figures already formatted so the model has nothing to work out."""

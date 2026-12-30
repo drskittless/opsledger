@@ -100,7 +100,7 @@ The seed holds **at least 25 each** of orders, accounts, shipments and past refu
 1. The agent calls `propose_refund(order_id)`. It has no amount field. Code runs the engine and stores an **approval** bound to the order, action, amount, rule-set version and a fingerprint of the facts used. It expires after 15 minutes.
 2. The pop-up shows the engine's figures and every step, including "if the refund definitely fails, the shipment is reinstated". That click covers those steps and nothing else.
 3. On approve, in one transaction: check the approval is open, rerun the engine, compare fingerprints, insert the refund and mark the approval used. Any difference voids the approval and says why.
-4. Changing the order in chat voids an open approval, and the request moves to the new order: once the agent checks it, a new pop-up opens. Clicking twice returns the same refund.
+4. Changing the order in chat voids an open approval, and the request moves to the new order: once the agent checks it, a new pop-up opens. The same happens when a refund was asked for without an order ID and the next message gives it. Clicking twice returns the same refund.
 
 The brief's "refund executor" tool is therefore split in two: the model proposes, and the server executes after the click.
 

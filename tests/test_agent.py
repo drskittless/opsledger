@@ -317,6 +317,19 @@ def test_an_open_request_moves_to_the_new_order(db, say):
     assert approvals(db) == [("ORD-1002", 680000, "voided"), ("ORD-1003", 720000, "open")]
 
 
+@pytest.mark.parametrize("first, reply, opens", [
+    ("Can you refund the earbuds they bought?", "Which order ID is it?", True),
+    ("What are the earbuds made of?", "Which order ID is it?", False),    # no refund was asked for
+    ("Can you refund the earbuds they bought?", "Shall I go on?", False),  # the agent did not ask for the ID
+])
+def test_a_refund_request_waits_for_its_order_id(db, say, first, reply, opens):
+    """Live eval case multi-late-order-id: the model answered the question and forgot the refund."""
+    say(first, reply)
+    say("It is ORD-1001. Which policy allows it?", [on("check_eligibility", "ORD-1001")],
+        "The window is 30 days [Refund Policy 2.1].")
+    assert approvals(db) == ([("ORD-1001", 499900, "open")] if opens else [])
+
+
 def test_a_check_with_no_request_open_never_opens_a_pop_up(db, say):
     say("Can ORD-1003 be refunded?", [on("check_eligibility", "ORD-1003")], "It is allowed [ORD-1003].")
     assert approvals(db) == []
