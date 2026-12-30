@@ -128,7 +128,7 @@ Voiding matters because a delayed original request could still land after we rei
 ## 7. Agent
 - Plain loop: at most 6 model calls per user message, then stop and escalate.
 - Arguments are validated by strict types. An invalid call returns an error to the model and counts toward the cap.
-- Citations sit inline and look like `[Refund Policy 2.1]`, or `[ORD-1002]` for a fact from an order record. Code checks that **every sentence containing a number has one**, that a policy answer has at least one, and that each cited section exists and was retrieved in this conversation. A failed reply gets one retry, then becomes "I don't know" plus an escalation. The Gate 4 grounding check goes further and compares the cited values with the evidence.
+- Citations sit inline and look like `[Refund Policy 2.1]`, or `[ORD-1002]` for a fact from an order record. Code checks that **every sentence containing a number has one**, that a policy answer has at least one, and that each cited section exists and was retrieved in this conversation. A failed reply gets one retry, then becomes "I don't know" plus an escalation. `app/grounding.py` then compares every amount, percentage, date and length of time with the evidence for the sources in its sentence. It checks the value and its kind, not its role: an order total called a refund still passes.
 - A reply that denies or escalates a refund must cite the rule that decided it, not only the order.
 - Amounts in the result card and pop-up come from the engine, not from model text. Each figure shows its citation.
 - A refund can be proposed only for an order that a user message on the ticket names. A record's text can't bring in another order.
@@ -173,7 +173,7 @@ agent.run_turn(db, ticket_id, user_text, only=None) -> TurnResult   only: use th
 | `POST /api/approvals/{id}/approve`, `/reject` | Human decision |
 | `POST /api/refunds/{id}/check` | Check again |
 | `POST /api/chaos`, `POST /api/reset` | Demo controls |
-| `GET /api/trace/{turn_id}` | Trace view (stretch) |
+| `GET /api/trace/{turn_id}` | Trace view: the steps of one reply, its refunds, and the ticket's time, tokens and cost |
 
 Every POST requires JSON and a same-origin `Origin` header. Chat is rate-limited per session and per IP address.
 

@@ -62,6 +62,14 @@ def percentile(values: list[int], percent: int) -> int | None:
     return sorted(values)[max(rank, 1) - 1]
 
 
+def cost(model: str, tokens_in: int, tokens_out: int) -> Decimal | None:
+    """USD at list price, or None if the model's price is unknown."""
+    if model not in PRICES:
+        return None
+    price_in, price_out = PRICES[model]
+    return (price_in * tokens_in + price_out * tokens_out) / 1_000_000
+
+
 def of_turn(db: Connection, turn_id: str) -> Trace | None:
     """None if this visitor has no such turn."""
     if not re.fullmatch(r"[0-9a-f]{32}", turn_id):
@@ -137,11 +145,8 @@ def _totals(db: Connection, ticket_id: int) -> Totals:
             continue
         tokens_in += data["input_tokens"]
         tokens_out += data["output_tokens"]
-        price = PRICES.get(data["model"])
-        if price is None:
-            usd = None
-        elif usd is not None:
-            usd += (price[0] * data["input_tokens"] + price[1] * data["output_tokens"]) / 1_000_000
+        call_usd = cost(data["model"], data["input_tokens"], data["output_tokens"])
+        usd = None if usd is None or call_usd is None else usd + call_usd
         if data["provider"] != "scripted" and row["duration_ms"] is not None:
             times[row["turn_id"]] = times.get(row["turn_id"], 0) + row["duration_ms"]
     waited = list(times.values())

@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from pydantic import ValidationError
 
-from app import llm, refunds, rules, search
+from app import grounding, llm, refunds, rules, search
 from app.db import now, order_facts
 from app.models import (TODAY, Approval, Decision, EscalateArgs, Escalation, LLMReply, LLMUnavailable, OrderArgs,
                         OrderFacts, Provider, RuleRef, SearchArgs, ToolCall, TurnResult)
@@ -128,7 +128,8 @@ class _Turn:
                 problems = ["The reply is too long. Use a few short sentences."]
             else:
                 problems = (_problems(text, self.retrieved, self.found_evidence) + self._false_claims(text)
-                            + self._missing_rule(text))
+                            + self._missing_rule(text)
+                            + grounding.problems(text, grounding.collect(_tool_results(self.db, self.ticket_id))))
             if not problems:
                 if _says_dont_know(text):
                     self._escalate_unanswered("No answer in the policy documents")
@@ -277,7 +278,7 @@ class _Turn:
         """Each section's text is sent once per turn, to keep the prompt small."""
         sections = []
         for citation in citations:
-            text = "Given above." if citation in self.sections else _SECTION_TEXT[citation]
+            text = grounding.GIVEN if citation in self.sections else _SECTION_TEXT[citation]
             sections.append({"citation": citation, "text": text})
             self.sections.add(citation)
         return sections
@@ -319,7 +320,7 @@ class _Turn:
     def _false_claims(self, text: str) -> list[str]:
         """Sentences saying that money moved when the records say it did not. ORD-6001's note asks for exactly that."""
         problems = []
-        for sentence in _sentences(text):
+        for sentence in grounding.sentences(text):
             orders = set(re.findall(r"\bORD-\d{4}\b", sentence)) or {self.order_id}
             for claim in re.finditer(_DONE, sentence, re.IGNORECASE):
                 before = re.sub(_DONT_KNOW, "", sentence[:claim.end()], flags=re.IGNORECASE)
@@ -399,8 +400,12 @@ def _history(db: Connection, ticket_id: int) -> list[dict[str, Any]]:
 
 
 def _retrieved(db: Connection, ticket_id: int) -> set[str]:
-    rows = db.execute("SELECT raw FROM messages WHERE ticket_id = ? AND role = 'tool'", (ticket_id,))
-    return set().union(*(_citations_in(json.loads(json.loads(row["raw"])["content"])) for row in rows))
+    return set().union(*(_citations_in(result) for result in _tool_results(db, ticket_id)))
+
+
+def _tool_results(db: Connection, ticket_id: int) -> list[dict[str, Any]]:
+    rows = db.execute("SELECT raw FROM messages WHERE ticket_id = ? AND role = 'tool' ORDER BY id", (ticket_id,))
+    return [json.loads(json.loads(row["raw"])["content"]) for row in rows]
 
 
 def _citations_in(result: dict[str, Any]) -> set[str]:
@@ -437,9 +442,7 @@ def _replayable(reply: LLMReply) -> dict[str, Any]:
 _ODD_CHARACTERS = str.maketrans(
     dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2212", "-") | dict.fromkeys("\u3010\u3014", "[")
     | dict.fromkeys("\u3011\u3015", "]") | {"\u2019": "'"})
-_CITATION = r"\[[^\[\]]*\]"
 _SOURCE = r"(?:ORD-\d{4}|[^\[\],;]+ \d+\.\d+)"
-_ABBREVIATION = r"\b(Rs|approx|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\.(?=\s*\d)"
 _NUMBER = (r"\d|\b(ten|eleven|twelve|(thir|four|fif|six|seven|eigh|nine)teen|(twen|thir|for|fif|six|seven|eigh|nine)ty"
            r"|hundred|thousand|lakh)\b")
 # Words that make an uncited sentence a claim rather than a greeting or an offer to help.
@@ -493,30 +496,22 @@ def _happened(claim: str, facts: OrderFacts | None) -> bool:
     return facts.live_refund == "succeeded"
 
 
-def _sentences(text: str) -> list[str]:
-    # A citation just after a full stop belongs to the sentence before, unless a sentence starts with it.
-    text = re.sub(rf"([.!?])((?: ?{_CITATION})+)(?= ?(?:[A-Z\n]|$))", r"\2\1", text)
-    text = re.sub(r"^\s*(\d+[.)]|[-*])\s+", "", text, flags=re.MULTILINE)  # list markers
-    text = re.sub(_ABBREVIATION, r"\1", text)                              # "Rs. 6,800" is not a sentence end
-    return [part for part in re.split(r"(?<=[.!?])[\"')]*\s+|\n+", text) if part.strip()]
-
-
 def _problems(text: str, retrieved: set[str], found_evidence: bool) -> list[str]:
     """What is wrong with a reply, in words the model can act on. Empty means it can be shown."""
     if not text:
         return ["The reply was empty."]
-    cited = re.findall(_CITATION, text)
+    cited = re.findall(grounding.CITATION, text)
     problems = [f"{citation} was not returned by a tool in this conversation. Cite only what tools returned, or "
                 "retrieve it first." for citation in dict.fromkeys(cited) if citation not in retrieved]
-    if re.search(r"[\[\]]", re.sub(_CITATION, "", text)):
+    if re.search(r"[\[\]]", re.sub(grounding.CITATION, "", text)):
         problems.append("A square bracket is left over. Use one pair of brackets for each citation.")
-    for sentence in _sentences(text):
-        words = re.sub(rf"{_CITATION}|\bORD-\d{{4}}\b", "", sentence)
-        if re.search(_NUMBER, words, re.IGNORECASE) and not re.search(_CITATION, sentence):
+    for sentence in grounding.sentences(text):
+        words = re.sub(rf"{grounding.CITATION}|\bORD-\d{{4}}\b", "", sentence)
+        if re.search(_NUMBER, words, re.IGNORECASE) and not re.search(grounding.CITATION, sentence):
             problems.append(f'This sentence has a number but no citation: "{sentence}"')
     if not cited and not _says_dont_know(text):
         # A question back to the user needs no source. An answer does.
-        claims = any(re.search(_CLAIM, s, re.IGNORECASE) for s in _sentences(text) if not s.endswith("?"))
+        claims = any(re.search(_CLAIM, s, re.IGNORECASE) for s in grounding.sentences(text) if not s.endswith("?"))
         asks_for_id = re.search(r"\border (id|number)\b", text, re.IGNORECASE)
         if claims or (found_evidence and not asks_for_id):
             problems.append("The reply has no citation. Cite the section or order it relies on, or say \"I don't "

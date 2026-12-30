@@ -15,7 +15,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from app import agent, llm, refunds, sandbox, search
+from app import agent, llm, refunds, sandbox, search, trace
 from app.db import now
 from app.models import ApprovalClosed, LLMUnavailable
 from data import seed
@@ -131,7 +131,7 @@ def run_case(case: Case, provider: str, model: Recorder, player: Player | None) 
     sandbox_id = sandbox.create()
     db = sandbox.connect(sandbox_id)
     model.calls = []
-    messages, replies, checks = [], [], []
+    messages, replies, checks, reply_ms, rejected = [], [], [], [], []
     error = None
     try:
         ticket_id = db.execute(
@@ -148,11 +148,14 @@ def run_case(case: Case, provider: str, model: Recorder, player: Player | None) 
                     raise LLMUnavailable("the turn never reached the model")
                 if any("error" in call for call in model.calls):
                     break
+                reply_ms.append(sum(call["latency_ms"] for call in model.calls[calls_before:]))
             elif isinstance(step, Action):
                 checks += act(db, sandbox_id, step)
             else:
                 checks += run_checks(db, step)
         checks += run_checks(db, case.expect) + check_citations(replies, case.cites)
+        rejected = [json.loads(row["data"]) for row in
+                    db.execute("SELECT data FROM events WHERE kind = 'citation_check' ORDER BY id")]
     except LLMUnavailable as unavailable:
         error = str(unavailable)
     except Exception as crash:  # a bug in the system fails this case only
@@ -163,13 +166,14 @@ def run_case(case: Case, provider: str, model: Recorder, player: Player | None) 
     error = next((call["error"] for call in model.calls if "error" in call), error)
     result = "error" if error else "pass" if all(check["passed"] for check in checks) else "fail"
     return {"id": case.id, "group": case.group, "result": result, "error": error,
-            "messages": messages, "replies": replies, "checks": checks, "calls": model.calls}
+            "messages": messages, "replies": replies, "checks": checks, "calls": model.calls,
+            "reply_ms": reply_ms, "rejected_replies": rejected}
 
 
 # --- Report -----------------------------------------------------------------
 
-def summarise(results: list[dict]) -> dict:
-    """An 'error' counts in the total but not as passed."""
+def summarise(results: list[dict], model: str) -> dict:
+    """An 'error' counts in the total but not as passed. Reply time is the model's time, as in app/trace.py."""
     groups: dict[str, dict[str, int]] = {}
     for result in results:
         group = groups.setdefault(result["group"], {"passed": 0, "total": 0})
@@ -177,10 +181,16 @@ def summarise(results: list[dict]) -> dict:
         group["passed"] += result["result"] == "pass"
     calls = [call for result in results for call in result["calls"]]
     count = [result["result"] for result in results].count
+    tokens_in = sum(call.get("input_tokens", 0) for call in calls)
+    tokens_out = sum(call.get("output_tokens", 0) for call in calls)
+    usd = trace.cost(model, tokens_in, tokens_out)
+    reply_ms = [ms for result in results for ms in result["reply_ms"]]
     return {"groups": groups, "total": len(results), "passed": count("pass"), "failed": count("fail"),
             "errors": count("error"), "requests": len(calls),
-            "input_tokens": sum(call.get("input_tokens", 0) for call in calls),
-            "output_tokens": sum(call.get("output_tokens", 0) for call in calls)}
+            "input_tokens": tokens_in, "output_tokens": tokens_out, "usd": None if usd is None else f"{usd:f}",
+            "replies": len(reply_ms), "reply_p50_ms": trace.percentile(reply_ms, 50),
+            "reply_p95_ms": trace.percentile(reply_ms, 95),
+            "rejected_replies": sum(len(result["rejected_replies"]) for result in results)}
 
 
 def print_case(result: dict) -> None:
@@ -200,7 +210,9 @@ def print_totals(totals: dict) -> None:
     print(f"{'overall':14}{totals['passed']}/{totals['total']} passed "
           f"({totals['passed'] / totals['total']:.0%}), {totals['failed']} failed, {totals['errors']} errors")
     print(f"{totals['requests']} model requests, {totals['input_tokens']} tokens in, "
-          f"{totals['output_tokens']} out")
+          f"{totals['output_tokens']} out, ${totals['usd']} at list price")
+    print(f"{totals['replies']} replies: p50 {totals['reply_p50_ms']} ms, p95 {totals['reply_p95_ms']} ms, "
+          f"{totals['rejected_replies']} rejected by the reply checks")
 
 
 def git_state() -> dict:
@@ -276,7 +288,7 @@ def main(argv: list[str] | None = None, results_dir: Path = RESULTS) -> int:
     if not results:
         return 1
 
-    totals = summarise(results)
+    totals = summarise(results, model_name)
     print_totals(totals)
     if args.scripted:
         print("Scripted replies: this tests the system, not the model. It is not a pass rate for the agent.")

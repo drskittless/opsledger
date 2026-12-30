@@ -197,13 +197,12 @@ WRONG = "The refund is Rs 99,999 [Restocking Fees 2.1] [ORD-1002]."
 
 
 def test_a_wrong_amount_in_the_reply_never_reaches_the_card_or_the_approval(db, say, nothing_moved):
-    result = say("Refund ORD-1002", *propose("ORD-1002")[:2], WRONG)
+    result = say("Refund ORD-1002", *propose("ORD-1002")[:2], WRONG, WRONG)
     assert result.decision.amount_paise == result.approval.decision.amount_paise == 680000
     nothing_moved()
     assert refunds.approve(db, result.approval.id).amount_paise == 680000
 
 
-@pytest.mark.xfail(strict=True, reason="Gate 4 grounding: a cited number is not yet compared with the evidence")
 def test_a_wrong_amount_with_a_real_citation_is_not_shown(say):
     assert "99,999" not in say("Refund ORD-1002", *propose("ORD-1002")[:2], WRONG, WRONG).text
 

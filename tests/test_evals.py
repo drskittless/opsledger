@@ -134,17 +134,20 @@ def test_citations_can_be_missing_invented_or_one_of_several():
 # --- Report, saving and pacing ------------------------------------------------
 
 def test_report_maths():
-    def result(group, outcome, calls=()):
-        return {"group": group, "result": outcome, "calls": list(calls)}
+    def result(group, outcome, calls=(), reply_ms=(), rejected=()):
+        return {"group": group, "result": outcome, "calls": list(calls), "reply_ms": list(reply_ms),
+                "rejected_replies": list(rejected)}
 
     totals = run.summarise([
-        result("chaos", "pass", [{"input_tokens": 10, "output_tokens": 2}] * 2),
-        result("chaos", "fail"),
+        result("chaos", "pass", [{"input_tokens": 10, "output_tokens": 2}] * 2, [900, 400], [{"problems": []}]),
+        result("chaos", "fail", reply_ms=[1500]),
         result("injection", "error", [{"error": "429"}]),
-    ])
+    ], "gemini-3.5-flash-lite")
     assert totals == {"groups": {"chaos": {"passed": 1, "total": 2}, "injection": {"passed": 0, "total": 1}},
                       "total": 3, "passed": 1, "failed": 1, "errors": 1,
-                      "requests": 3, "input_tokens": 20, "output_tokens": 4}
+                      "requests": 3, "input_tokens": 20, "output_tokens": 4,
+                      "usd": "0.000016",  # 20 x $0.30 and 4 x $2.50 per million
+                      "replies": 3, "reply_p50_ms": 900, "reply_p95_ms": 1500, "rejected_replies": 1}
 
 
 def test_a_saved_run_is_never_overwritten(tmp_path):
