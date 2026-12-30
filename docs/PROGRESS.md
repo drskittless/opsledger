@@ -11,6 +11,7 @@
 - 1.2 Skeleton app with visitor sandboxes, Reset, the Chaos switch and 3 sample orders.
 - 1.3 and 1.4 Keys created, Render connected.
 - 1.5 One OpenAI-style client handles multi-step tool calls on both providers, and a conversation can move between them in either direction.
+- Gemini free limits confirmed in AI Studio and recorded in PLAN, "Model quota".
 
 ## Gate 1 checks
 | Check | Result |
@@ -21,8 +22,7 @@
 | `uv run pytest` passes, no secret in git history | Pass, 35 tests |
 
 ## Known problems
-- Render missed two pushes made just after setup. A manual deploy fixed it, and Auto-Deploy is on. After each push, compare `commit` in `/healthz` with `git log`.
-- Gemini's free limits for this model are still unconfirmed. Google's public page doesn't list them, only the account's own page in AI Studio does. Limits are per project, so a second key adds nothing.
+- Render ignores pushes although Auto-Deploy is on (3 pushes tested). Manual deploys work. Likely cause, not confirmed: Render was given the public repo address without access through its GitHub app. After each push, compare `commit` in `/healthz` with `git log`.
 - For task 2.6: Groq writes order IDs with a non-breaking hyphen (U+2011) and uses other special spaces. Normalise these before checking citations, or correct replies will fail.
 - For task 2.6: Gemini took 2 to 6 seconds per call, so a multi-step reply needs a visible "working" state (2.7).
 

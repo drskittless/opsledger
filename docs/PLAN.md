@@ -115,11 +115,11 @@ Then 2.8: Main joins the routes in `app/main.py` and deploys.
 - [ ] Both links open without a login, and the form is submitted
 
 ## Model quota
-Limits seen on 30 Dec 2026. The Gemini figures come from developer reports, so confirm them in AI Studio at Gate 1.
+Limits seen on 30 Dec 2026. The Gemini figures were read from the project's own rate limit page in AI Studio.
 
 | Model | Per minute | Per day |
 |---|---|---|
-| `gemini-3.5-flash-lite` | 15 requests | 500 requests, resets at midnight Pacific |
+| `gemini-3.5-flash-lite` | 15 requests, 250K tokens | 500 requests, resets at midnight Pacific |
 | `openai/gpt-oss-120b` on Groq | 10 requests, 8K tokens | 100 requests, 200K tokens |
 
 Development, evals and the live demo share one Gemini allowance each day. A full eval run uses roughly 75 requests, so always leave about 125 for the live demo. If the allowance runs low, wait for the reset. The runner paces itself under the per-minute limit. Prompts must stay small enough for Groq's 8K tokens a minute.
