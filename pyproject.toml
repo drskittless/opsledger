@@ -1,0 +1,23 @@
+[project]
+name = "opsledger"
+version = "0.1.0"
+description = "An ops-support agent that refunds an order once, never twice"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "fastapi==0.170.7",
+    "httpx==0.29.0",
+    "python-dotenv==1.2.5",
+    "uvicorn==0.58.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+]

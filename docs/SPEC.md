@@ -34,7 +34,7 @@ Browser (one page) -> FastAPI -> agent loop -> LLM (Gemini -> Groq -> scripted p
 ## 3. Demo state
 - Each browser session gets its own copy of `seed.db`. The ID is random, made by the server, and held in an HttpOnly, SameSite=Lax cookie. It must match a strict pattern before it is used in a file path.
 - The payment provider's ledger and the chaos switch are also per session.
-- **Reset** issues a new ID and a fresh copy. It never wipes a live file. Copies unused for 24 hours are deleted.
+- **Reset** issues a new ID and a fresh copy. It never wipes a live file. Copies unused for 24 hours are deleted, and there are never more than 500.
 - If the file is missing after a host restart, a fresh one is made and the user is told the demo was reset.
 - One app process, on a host with a writable disk. Evals use the same mechanism with a fresh copy per case.
 - "Today" for policy rules is fixed at **2026-12-31** and shown on screen. Approval expiry uses the real clock.
@@ -67,10 +67,11 @@ The other two documents are Shipping and SLA, and Policy Precedence.
 - Each rule's values also appear as a `Rule:` line in its policy section. A test compares these with the code and fails if they differ.
 
 ## 5. Data
-`accounts`, `orders`, `shipments`, `inspections`, `tickets`, `refunds`, `approvals`, `escalations`, `messages`, `events` (audit and trace), and `provider_payments` (owned by `provider.py`, and written in its own transaction as a real outside service would be).
+`accounts`, `orders`, `shipments`, `inspections`, `tickets`, `refunds`, `approvals`, `escalations`, `messages`, `events` (audit and trace), `demo` (one row holding the chaos switch), and `provider_payments` (owned by `provider.py`, and written in its own transaction as a real outside service would be).
 
 Constraints that matter:
 - `UNIQUE INDEX ON refunds(order_id) WHERE status <> 'failed'`: pending, unknown and succeeded refunds all hold the slot.
+- One open approval per visitor, also a partial unique index.
 - `refunds.idempotency_key` and `refunds.approval_id` are unique. `provider_payments.idempotency_key` is unique.
 
 The seed holds **at least 25 each** of orders, accounts, shipments and past refunds. A past refund uses up its order, so that means 50 or more orders. These are fixed for tests, evals and presets:
@@ -139,13 +140,19 @@ Frozen files: `app/schema.sql`, `app/models.py` and the signatures below.
 
 ```
 rules.evaluate(facts: OrderFacts, today: date) -> Decision
-refunds.propose(db, order_id) -> Approval | Decision
-refunds.approve(db, approval_id) -> Refund
+db.order_facts(db, order_id) -> OrderFacts | None
+refunds.propose(db, ticket_id, order_id) -> Approval | Decision
+refunds.approve(db, approval_id) -> Refund          raises ApprovalClosed
+refunds.reject(db, approval_id) -> Approval
+refunds.void_open(db, reason) -> Approval | None
 refunds.check_again(db, refund_id) -> Refund
 refunds.recover(db) -> list[Refund]
-provider.cancel_shipment / reinstate_shipment / pay / payment_status / void_payment
+provider.cancel_shipment / reinstate_shipment(db, order_id) -> ProviderReply
+provider.pay(db, order_id, key, amount_paise) -> ProviderReply
+provider.payment_status / void_payment(db, order_id, key) -> ProviderReply
+sandbox.create() -> id;  sandbox.connect(id);  sandbox.lock(id)
 search.search(query, k=4) -> list[Section]
-llm.complete(messages, tools, provider) -> LLMReply
+llm.complete(messages, tools, provider) -> LLMReply   raises LLMUnavailable
 agent.run_turn(db, ticket_id, user_text) -> TurnResult
 ```
 | Route | Purpose |

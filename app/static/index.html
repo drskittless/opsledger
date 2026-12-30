@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpsLedger</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <div>
+      <h1>OpsLedger</h1>
+      <p>Refunds an order once, never twice.</p>
+    </div>
+    <div class="controls">
+      <span>Demo date <strong id="today">…</strong></span>
+      <span>Replies from <strong id="provider">…</strong></span>
+      <label><input type="checkbox" id="chaos"> Chaos Mode</label>
+      <button id="reset" type="button">Reset demo</button>
+    </div>
+  </header>
+  <main>
+    <p id="notice" role="status" hidden></p>
+    <h2>Orders</h2>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr><th>Order</th><th>Customer</th><th>Item</th><th>Placed</th><th>Delivered</th><th class="money">Total</th><th>Status</th></tr>
+        </thead>
+        <tbody id="orders"></tbody>
+      </table>
+    </div>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>
