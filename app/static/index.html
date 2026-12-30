@@ -44,6 +44,13 @@
       </div>
 
       <div id="messages" role="log" aria-label="Conversation" tabindex="0"></div>
+      <details id="trace" hidden>
+        <summary>How this reply was made</summary>
+        <p class="muted">Reply time is the time spent waiting for the model, added over a reply's calls. It leaves out
+          our own code, failed calls and your network, and scripted replies are not timed. Cost is what the tokens
+          would cost at list price on 31 Dec 2026. This demo uses free tiers.</p>
+        <div id="trace-body" tabindex="0" role="region" aria-label="Steps behind the latest reply"></div>
+      </details>
       <p id="working" role="status"></p>
       <p id="notice" role="alert" hidden></p>
       <div id="waiting" hidden>

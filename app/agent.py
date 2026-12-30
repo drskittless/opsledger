@@ -2,6 +2,7 @@
 
 import json
 import re
+import time
 import unicodedata
 from sqlite3 import Connection
 from typing import Any
@@ -150,6 +151,7 @@ class _Turn:
 
     def _use_tool(self, call: ToolCall) -> str:
         """Run one tool call. A mistake by the model becomes an error result that it can read."""
+        started = time.perf_counter()
         self.tools_used += 1
         if self.tools_used > MAX_TOOLS:
             result = {"error": "Too many tool calls for one message. Answer with what you have."}
@@ -167,13 +169,16 @@ class _Turn:
         cited = _citations_in(result)
         self.retrieved |= cited
         self.found_evidence |= bool(cited)
-        self._event("tool_call", {"tool": call.name, "arguments": call.arguments, "result": result})
+        self._event("tool_call", {"tool": call.name, "arguments": call.arguments, "result": result},
+                    _ms_since(started))
         return json.dumps(result, ensure_ascii=False)
 
     def _search_policy(self, args: SearchArgs) -> dict[str, Any]:
+        started = time.perf_counter()
         found = search.search(args.query)
         self._event("search", {"query": args.query,
-                               "results": [{"citation": s.citation, "score": round(s.score, 3)} for s in found]})
+                               "results": [{"citation": s.citation, "score": round(s.score, 3)} for s in found]},
+                    _ms_since(started))
         return {"sections": self._with_text([s.citation for s in found])}
 
     def _lookup_order(self, args: OrderArgs) -> dict[str, Any]:
@@ -360,6 +365,10 @@ class _Turn:
         self.db.execute("INSERT INTO events (kind, turn_id, ticket_id, data, duration_ms, created_at)"
                         " VALUES (?, ?, ?, ?, ?, ?)",
                         (kind, self.id, self.ticket_id, json.dumps(data, ensure_ascii=False), duration_ms, now()))
+
+
+def _ms_since(started: float) -> int:
+    return round((time.perf_counter() - started) * 1000)
 
 
 # --- History ----------------------------------------------------------------

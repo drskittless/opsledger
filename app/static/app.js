@@ -4,6 +4,7 @@
 let state = null;      // the last /api/state reply
 let decision = null;   // the last engine decision on this ticket, for the result panel
 let approvalId = null; // the approval that decision opened, if any
+let turnId = null;     // the latest reply, for "How this reply was made"
 let busy = false;      // one action at a time
 
 const byId = (id) => document.getElementById(id);
@@ -166,6 +167,62 @@ function drawTables() {
     words(o.status), words(o.shipment_status)])));
 }
 
+// --- How the latest reply was made ---
+
+const count = (value) => value.toLocaleString("en-US");
+
+/** Indented JSON. Tool arguments arrive as the model wrote them, which may not be JSON at all. */
+function pretty(value) {
+  try {
+    return JSON.stringify(typeof value === "string" ? JSON.parse(value) : value, null, 2);
+  } catch {
+    return value;
+  }
+}
+
+const block = (title, value) => el("details", "", el("summary", "", title), el("pre", "", pretty(value)));
+
+function scores(results) {
+  const head = el("tr", "", el("th", "", "Section"), el("th", "money", "Score"));
+  const rows = results.map((r) => el("tr", "", el("td", "", r.citation), el("td", "money", String(r.score))));
+  return el("table", "", el("thead", "", head), el("tbody", "", ...rows));
+}
+
+function traceStep(step) {
+  const time = step.duration_ms === null ? "not timed" : `${count(step.duration_ms)} ms`;
+  const item = el("li", "", `${step.label} `, el("span", "muted", time));
+  if (step.retry) item.append(" ", badge(["Retry", "warn"]));
+  if (step.kind === "search") item.append(scores(step.data.results));
+  else if (step.kind === "tool_call") item.append(block("Arguments", step.data.arguments), block("Result", step.data.result));
+  else item.append(block("Details", step.data));
+  return item;
+}
+
+function traceView({ steps, refunds, totals }) {
+  const cost = totals.usd === null ? "price unknown" : `$${Number(totals.usd).toFixed(6)} at list price`;
+  let times = "Reply time: no live model replies to time yet.";
+  if (totals.timed_replies) {
+    times = `Reply time over ${totals.timed_replies} timed replies: p50 ${count(totals.p50_ms)} ms, p95 ${count(totals.p95_ms)} ms.`;
+    if (totals.timed_replies < 20) times += " With fewer than 20, p95 is just the slowest one.";
+  }
+  const list = (title, items) => items.length ? [el("h3", "", title), el("ol", "steps", ...items.map(traceStep))] : [];
+  return [
+    el("h3", "", "This ticket"),
+    el("p", "", `Replies: ${totals.replies}. Model calls: ${totals.model_calls}. Tokens: ${count(totals.input_tokens)} in, `
+      + `${count(totals.output_tokens)} out. Cost: ${cost}.`),
+    el("p", "", times),
+    ...list("This reply", steps),
+    ...list("Refunds approved on this ticket", refunds),
+  ];
+}
+
+/** Asked for again after every action, so payment retries appear after an approval. */
+async function drawTrace() {
+  const trace = turnId && await api(`/api/trace/${turnId}`).catch(() => null);
+  byId("trace").hidden = !trace;
+  if (trace) byId("trace-body").replaceChildren(...traceView(trace));
+}
+
 // --- Talking to the server ---
 
 async function api(path, body) {
@@ -192,6 +249,7 @@ async function refresh() {
     approvalId = state.approval.id;
   }
   draw();
+  await drawTrace();
   if (state.was_reset) {
     showNotice("The free host restarted, so your demo data was reset.");
   } else if (before && before.id !== state.approval?.id && !state.refunds.some((r) => r.approval_id === before.id)) {
@@ -237,6 +295,7 @@ async function run(label, action) {
 function forgetDecision() {
   decision = null;
   approvalId = null;
+  turnId = null;
 }
 
 async function openTicket(body) {
@@ -251,6 +310,7 @@ async function sendMessage(text) {
     if (!state.ticket) await openTicket({ raised_by: "customer" });
     addMessage("user", text, "unsent"); // replaced by the saved copy on the next draw
     const result = await api("/api/chat", { ticket_id: state.ticket.id, text });
+    turnId = result.turn_id;
     if (result.decision) {
       decision = result.decision;
       // A question about the same order opens no new approval, but the earlier one still stands.
