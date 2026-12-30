@@ -80,8 +80,8 @@ Then 2.8: Main joins the routes in `app/main.py` and deploys.
 ## Gate 3: chaos, attacks, evals, post-mortem
 | Task | Owner | Needs | Files |
 |---|---|---|---|
-| 3.1 Kill the process at every step and reopen; 503, timeout, void and compensate | Opus | 2.5 | `tests/test_recovery.py`, fixes in `app/refunds.py`, `app/provider.py` |
-| 3.2 Malicious scripted model and the 3 injections | Opus | 2.6 | `tests/test_attacks.py`, fixes in `app/agent.py` |
+| 3.1 Kill the process at every step and reopen; 503, timeout, void and compensate; simultaneous approve clicks | Opus | 2.5 | `tests/test_recovery.py`, fixes in `app/refunds.py`, `app/provider.py` |
+| 3.2 Malicious scripted model, the 3 injections with many rewordings, approving through chat, forged requests to the routes | Opus | 2.6 | `tests/test_attacks.py`, fixes in `app/agent.py` |
 | 3.3 README without the post-mortem, dependency pins | Sonnet | - | `README.md`, `pyproject.toml` |
 | 3.4 First live eval run, fix, rerun. One commit per fix, naming the failed case | Main | 3.1, 3.2 | `evals/results/` |
 | 3.5 Write the post-mortem: two real failures and the exact change for each | **You** | 3.4 | `README.md` |

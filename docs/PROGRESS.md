@@ -1,6 +1,6 @@
 # Progress
 
-**Now:** Gate 2 passes on the live URL (commit `04bc8c5`, 31 Dec 2026, replies from Gemini). Waiting for approval to start Gate 3.
+**Now:** Gate 2 passed on the live URL (commit `04bc8c5`) and was approved on 31 Dec 2026. Gate 3 (PLAN tasks 3.1 to 3.3) in progress.
 
 - Live: https://opsledger-8toq.onrender.com
 - Repo: https://github.com/drskittless/opsledger
@@ -48,4 +48,4 @@ Found by trying it live, and fixed:
 - Groq's 8K tokens a minute allow about one refund conversation a minute.
 
 ## Next step
-After approval: Gate 3 (PLAN tasks 3.1 to 3.3, in parallel).
+Task 3.4, the first live eval run, once 3.1 and 3.2 are in.
