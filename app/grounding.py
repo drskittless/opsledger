@@ -82,10 +82,21 @@ def problems(text: str, evidence: dict[str, str]) -> list[str]:
         known = _figures("\n".join(evidence.get(source, "") for source in sources))
         if re.search(r"\btoday\b", words, re.IGNORECASE):
             known |= _figures(TODAY.isoformat())  # the system prompt gives this one
-        if wrong := [shown for figure, shown in _figures(words).items() if not _supported(figure, known)]:
-            found.append(f'The sources cited do not give {", ".join(wrong)}: "{sentence}" Use only figures from tool '
-                         "results, cite the source of each, and leave out figures that only the user gave.")
+        if wrong := {figure: shown for figure, shown in _figures(words).items() if not _supported(figure, known)}:
+            found.append(f'The sources cited do not give {", ".join(wrong.values())}: "{sentence}"'
+                         f"{_where(wrong, evidence)} Use only figures from tool results, cite the source of each, and "
+                         "leave out figures that only the user gave. Keep the citations that were right.")
     return found
+
+
+def _where(wrong: dict[tuple[str, Any], str], evidence: dict[str, str]) -> str:
+    """Which policy sections do give the figures. Never an order: that would help an amount from the wrong one."""
+    hints = ""
+    for figure, shown in wrong.items():
+        givers = [c for c, text in evidence.items() if not c.startswith("[ORD-") and _supported(figure, _figures(text))]
+        if givers:
+            hints += f" {shown} is in {' and '.join(givers)}: cite that too if it is what you mean."
+    return hints
 
 
 def sentences(text: str) -> list[str]:

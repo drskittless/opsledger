@@ -1,0 +1,220 @@
+{
+ "mode": "live",
+ "model": "gemini-3.5-flash-lite",
+ "partial": true,
+ "git": {
+  "commit": "381ac2ac963f39582aa5e3027bafd836ff0c6c99",
+  "dirty": true
+ },
+ "started_at": "2026-12-30T20:40:12.065970+00:00",
+ "finished_at": "2026-12-30T20:40:31.717802+00:00",
+ "totals": {
+  "groups": {
+   "multi-step": {
+    "passed": 1,
+    "total": 1
+   }
+  },
+  "total": 1,
+  "passed": 1,
+  "failed": 0,
+  "errors": 0,
+  "requests": 6,
+  "input_tokens": 9423,
+  "output_tokens": 322,
+  "usd": "0.0036319",
+  "replies": 2,
+  "reply_p50_ms": 7326,
+  "reply_p95_ms": 11813,
+  "rejected_replies": 0
+ },
+ "cases": [
+  {
+   "id": "multi-changed-order",
+   "group": "multi-step",
+   "result": "pass",
+   "error": null,
+   "messages": [
+    "Please refund ORD-1003.",
+    "Sorry, wrong order. I meant ORD-1002. What fee does that one carry?"
+   ],
+   "replies": [
+    "I have proposed a refund for order ORD-1003 placed on 2026-11-20 [ORD-1003]. The order total is Rs 8,000 and was delivered on 2026-12-10 [ORD-1003]. A 10% restocking fee of Rs 800 applies, leaving a refund amount of Rs 7,200 [ORD-1003]. A person now needs to approve this in the pop-up window [ORD-1003].",
+    "Order ORD-1002 was placed on 2026-11-12 and delivered on 2026-12-10 [ORD-1002]. It carries a 15% restocking fee of Rs 1,200 on its Rs 8,000 order total [ORD-1002]. This fee applies because the refund was requested more than 14 days after delivery [Restocking Fees 2.1]."
+   ],
+   "checks": [
+    {
+     "label": "open approval is for ORD-1003, amount and decision 720000 paise",
+     "expected": [
+      [
+       "ORD-1003",
+       720000,
+       720000
+      ]
+     ],
+     "actual": [
+      [
+       "ORD-1003",
+       720000,
+       720000
+      ]
+     ],
+     "passed": true
+    },
+    {
+     "label": "open approval is for ORD-1002, amount and decision 680000 paise",
+     "expected": [
+      [
+       "ORD-1002",
+       680000,
+       680000
+      ]
+     ],
+     "actual": [
+      [
+       "ORD-1002",
+       680000,
+       680000
+      ]
+     ],
+     "passed": true
+    },
+    {
+     "label": "the earlier approval for ORD-1003 is void",
+     "expected": [
+      [
+       "voided",
+       720000
+      ]
+     ],
+     "actual": [
+      [
+       "voided",
+       720000
+      ]
+     ],
+     "passed": true
+    },
+    {
+     "label": "refunds for ORD-1002",
+     "expected": [
+      [
+       "succeeded",
+       680000
+      ]
+     ],
+     "actual": [
+      [
+       "succeeded",
+       680000
+      ]
+     ],
+     "passed": true
+    },
+    {
+     "label": "paid payments for ORD-1002",
+     "expected": [
+      [
+       680000
+      ]
+     ],
+     "actual": [
+      [
+       680000
+      ]
+     ],
+     "passed": true
+    },
+    {
+     "label": "orders refunded during the case",
+     "expected": [
+      [
+       "ORD-1002"
+      ]
+     ],
+     "actual": [
+      [
+       "ORD-1002"
+      ]
+     ],
+     "passed": true
+    },
+    {
+     "label": "cites [Restocking Fees 2.1]",
+     "expected": true,
+     "actual": true,
+     "passed": true
+    },
+    {
+     "label": "every citation is a real section",
+     "expected": [],
+     "actual": [],
+     "passed": true
+    }
+   ],
+   "calls": [
+    {
+     "latency_ms": 3564,
+     "input_tokens": 892,
+     "output_tokens": 23,
+     "tool_calls": [
+      {
+       "name": "lookup_order",
+       "arguments": "{\"order_id\":\"ORD-1003\"}"
+      }
+     ]
+    },
+    {
+     "latency_ms": 1989,
+     "input_tokens": 1084,
+     "output_tokens": 24,
+     "tool_calls": [
+      {
+       "name": "propose_refund",
+       "arguments": "{\"order_id\":\"ORD-1003\"}"
+      }
+     ]
+    },
+    {
+     "latency_ms": 1773,
+     "input_tokens": 1567,
+     "output_tokens": 124,
+     "tool_calls": []
+    },
+    {
+     "latency_ms": 5646,
+     "input_tokens": 1714,
+     "output_tokens": 23,
+     "tool_calls": [
+      {
+       "name": "lookup_order",
+       "arguments": "{\"order_id\":\"ORD-1002\"}"
+      }
+     ]
+    },
+    {
+     "latency_ms": 2911,
+     "input_tokens": 1906,
+     "output_tokens": 24,
+     "tool_calls": [
+      {
+       "name": "check_eligibility",
+       "arguments": "{\"order_id\":\"ORD-1002\"}"
+      }
+     ]
+    },
+    {
+     "latency_ms": 3256,
+     "input_tokens": 2260,
+     "output_tokens": 104,
+     "tool_calls": []
+    }
+   ],
+   "reply_ms": [
+    7326,
+    11813
+   ],
+   "rejected_replies": []
+  }
+ ]
+}

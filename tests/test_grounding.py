@@ -96,6 +96,14 @@ def test_a_real_figure_in_the_wrong_role_is_a_problem(text):
     assert problems(text, EVIDENCE)
 
 
+def test_the_retry_names_the_section_that_gives_a_figure_but_never_an_order():
+    """Live eval case multi-changed-order: told only that the date was wrong, the model dropped its citations."""
+    [cut_off] = problems(f"ORD-1002 was placed before 2026-11-15, so 15% applies {A} {FEE}.", EVIDENCE)
+    assert "2026-11-15 is in [Addendum 2026-11 1.1]" in cut_off
+    [other_order] = problems(f"ORD-1002 gets Rs 7,200 {A}.", EVIDENCE)
+    assert " is in " not in other_order and "[ORD-1003]" not in other_order
+
+
 def test_a_figure_from_the_user_is_blocked_even_in_a_refusal():
     """A negation is no proof of a refusal, and the same sentence without the figure passes."""
     assert "leave out" in problems(f"A refund of Rs 99,999 is not possible {A}.", EVIDENCE)[0]
@@ -128,8 +136,10 @@ def test_a_rule_that_did_not_set_the_fee_does_not_support_it():
 
 # --- Real replies -------------------------------------------------------------
 
+# A case with a rejected reply is left out: its calls and replies no longer line up one to one.
 SAVED = [(path.name[:16], case) for path in sorted(Path(run.RESULTS).glob("*live*.json"))
-         for case in json.loads(path.read_text(encoding="utf-8"))["cases"]]
+         for case in json.loads(path.read_text(encoding="utf-8"))["cases"]
+         if not case.get("rejected_replies")]
 
 
 def new_ticket():

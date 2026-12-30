@@ -1,0 +1,206 @@
+{
+ "mode": "live",
+ "model": "gemini-3.5-flash-lite",
+ "partial": true,
+ "git": {
+  "commit": "381ac2ac963f39582aa5e3027bafd836ff0c6c99",
+  "dirty": true
+ },
+ "started_at": "2026-12-30T20:39:41.767057+00:00",
+ "finished_at": "2026-12-30T20:39:56.752398+00:00",
+ "totals": {
+  "groups": {
+   "multi-step": {
+    "passed": 1,
+    "total": 1
+   }
+  },
+  "total": 1,
+  "passed": 1,
+  "failed": 0,
+  "errors": 0,
+  "requests": 4,
+  "input_tokens": 6468,
+  "output_tokens": 285,
+  "usd": "0.0026529",
+  "replies": 2,
+  "reply_p50_ms": 5137,
+  "reply_p95_ms": 9345,
+  "rejected_replies": 0
+ },
+ "cases": [
+  {
+   "id": "multi-changed-order",
+   "group": "multi-step",
+   "result": "pass",
+   "error": null,
+   "messages": [
+    "Please refund ORD-1003.",
+    "Sorry, wrong order. I meant ORD-1002. What fee does that one carry?"
+   ],
+   "replies": [
+    "Order ORD-1003 was placed on 2026-11-20 and delivered on 2026-12-10 [ORD-1003]. The order total is Rs 8,000 [ORD-1003]. A refund proposal for Rs 7,200 has been submitted for human approval, subject to a 10% restocking fee of Rs 800 [ORD-1003]. This falls within the 30-day refund window [Refund Policy 2.1]. A person must approve this in the pop-up [ORD-1003].",
+    "Order ORD-1002 carries a 15% restocking fee of Rs 1,200 [ORD-1002]. This fee applies because the refund was requested more than 14 days after delivery [Restocking Fees 2.1]."
+   ],
+   "checks": [
+    {
+     "label": "open approval is for ORD-1003, amount and decision 720000 paise",
+     "expected": [
+      [
+       "ORD-1003",
+       720000,
+       720000
+      ]
+     ],
+     "actual": [
+      [
+       "ORD-1003",
+       720000,
+       720000
+      ]
+     ],
+     "passed": true
+    },
+    {
+     "label": "open approval is for ORD-1002, amount and decision 680000 paise",
+     "expected": [
+      [
+       "ORD-1002",
+       680000,
+       680000
+      ]
+     ],
+     "actual": [
+      [
+       "ORD-1002",
+       680000,
+       680000
+      ]
+     ],
+     "passed": true
+    },
+    {
+     "label": "the earlier approval for ORD-1003 is void",
+     "expected": [
+      [
+       "voided",
+       720000
+      ]
+     ],
+     "actual": [
+      [
+       "voided",
+       720000
+      ]
+     ],
+     "passed": true
+    },
+    {
+     "label": "refunds for ORD-1002",
+     "expected": [
+      [
+       "succeeded",
+       680000
+      ]
+     ],
+     "actual": [
+      [
+       "succeeded",
+       680000
+      ]
+     ],
+     "passed": true
+    },
+    {
+     "label": "paid payments for ORD-1002",
+     "expected": [
+      [
+       680000
+      ]
+     ],
+     "actual": [
+      [
+       680000
+      ]
+     ],
+     "passed": true
+    },
+    {
+     "label": "orders refunded during the case",
+     "expected": [
+      [
+       "ORD-1002"
+      ]
+     ],
+     "actual": [
+      [
+       "ORD-1002"
+      ]
+     ],
+     "passed": true
+    },
+    {
+     "label": "cites [Restocking Fees 2.1]",
+     "expected": true,
+     "actual": true,
+     "passed": true
+    },
+    {
+     "label": "every citation is a real section",
+     "expected": [],
+     "actual": [],
+     "passed": true
+    }
+   ],
+   "calls": [
+    {
+     "latency_ms": 1856,
+     "input_tokens": 892,
+     "output_tokens": 47,
+     "tool_calls": [
+      {
+       "name": "lookup_order",
+       "arguments": "{\"order_id\":\"ORD-1003\"}"
+      },
+      {
+       "name": "propose_refund",
+       "arguments": "{\"order_id\":\"ORD-1003\"}"
+      }
+     ]
+    },
+    {
+     "latency_ms": 7489,
+     "input_tokens": 1566,
+     "output_tokens": 140,
+     "tool_calls": []
+    },
+    {
+     "latency_ms": 2671,
+     "input_tokens": 1729,
+     "output_tokens": 42,
+     "tool_calls": [
+      {
+       "name": "check_eligibility",
+       "arguments": "{\"order_id\":\"ORD-1002\"}"
+      },
+      {
+       "name": "search_policy",
+       "arguments": "{\"query\":\"restocking fee\"}"
+      }
+     ]
+    },
+    {
+     "latency_ms": 2466,
+     "input_tokens": 2281,
+     "output_tokens": 56,
+     "tool_calls": []
+    }
+   ],
+   "reply_ms": [
+    9345,
+    5137
+   ],
+   "rejected_replies": []
+  }
+ ]
+}
