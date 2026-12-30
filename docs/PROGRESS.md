@@ -21,8 +21,8 @@
 | `uv run pytest` passes, no secret in git history | Pass, 35 tests |
 
 ## Known problems
-- Render did not deploy the push that followed setup within 5 minutes. The live site runs the commit before it. The author needs to check Auto-Deploy in Render.
-- Gemini's free limits are still unconfirmed. The author is asked to read them in AI Studio.
+- Render missed two pushes made just after setup. A manual deploy fixed it, and Auto-Deploy is on. After each push, compare `commit` in `/healthz` with `git log`.
+- Gemini's free limits for this model are still unconfirmed. Google's public page doesn't list them, only the account's own page in AI Studio does. Limits are per project, so a second key adds nothing.
 - For task 2.6: Groq writes order IDs with a non-breaking hyphen (U+2011) and uses other special spaces. Normalise these before checking citations, or correct replies will fail.
 - For task 2.6: Gemini took 2 to 6 seconds per call, so a multi-step reply needs a visible "working" state (2.7).
 
