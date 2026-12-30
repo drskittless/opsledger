@@ -1,5 +1,6 @@
 """Routes, the session cookie and request checks."""
 
+import os
 import sqlite3
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
@@ -72,7 +73,7 @@ def page() -> FileResponse:
 
 @app.get("/healthz")
 def healthz() -> dict[str, str]:
-    return {"status": "ok"}
+    return {"status": "ok", "commit": os.environ.get("RENDER_GIT_COMMIT", "local")[:7]}
 
 
 @app.get("/api/state")

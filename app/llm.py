@@ -74,16 +74,21 @@ def complete(messages: list[dict[str, Any]], tools: list[dict[str, Any]], provid
 
 
 def _for_provider(messages: list[dict[str, Any]], provider: Provider) -> list[dict[str, Any]]:
-    """Gemini puts a signature in each tool call's 'extra_content' and refuses the next request
-    without it, so replies are sent back untouched. Other providers don't know that field."""
+    """Gemini signs its replies in 'extra_content' and refuses the next request without it, so
+    replies are sent back untouched. Groq refuses any request that has that field, so it is removed."""
     if provider == "gemini":
         return messages
-    return [
-        {**message, "tool_calls": [{k: v for k, v in call.items() if k != "extra_content"}
-                                   for call in message["tool_calls"]]}
-        if message.get("tool_calls") else message
-        for message in messages
-    ]
+    cleaned = []
+    for message in messages:
+        message = _without_signature(message)
+        if message.get("tool_calls"):
+            message["tool_calls"] = [_without_signature(call) for call in message["tool_calls"]]
+        cleaned.append(message)
+    return cleaned
+
+
+def _without_signature(item: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in item.items() if key != "extra_content"}
 
 
 def _check(provider: Provider) -> None:
@@ -121,6 +126,7 @@ def _check(provider: Provider) -> None:
 if __name__ == "__main__":
     from dotenv import load_dotenv
     load_dotenv()
+    sys.stdout.reconfigure(encoding="utf-8")  # models use characters a Windows terminal can't encode
     for name in sys.argv[1:] or LIVE:
         try:
             _check(name)

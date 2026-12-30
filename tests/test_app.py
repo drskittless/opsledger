@@ -19,7 +19,7 @@ def test_first_visit_shows_seeded_orders_and_a_safe_cookie(browser):
 
 def test_page_and_health(browser):
     assert "OpsLedger" in browser().get("/").text
-    assert browser().get("/healthz").json() == {"status": "ok"}
+    assert browser().get("/healthz").json()["status"] == "ok"
 
 
 def test_two_browsers_have_separate_data(browser):
