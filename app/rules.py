@@ -64,7 +64,7 @@ def evaluate(facts: OrderFacts, today: date) -> Decision:
 
     limit = RULES["LIMIT"].values["max_paise"]
     if facts.total_paise > limit:
-        return decide("escalate", f"The order total is above the {_rupees(limit)} limit, "
+        return decide("escalate", f"The order total is above the {rupees(limit)} limit, "
                                   "so a person must review it.", ["LIMIT"])
 
     if facts.shipment_status == "lost":
@@ -82,7 +82,7 @@ def evaluate(facts: OrderFacts, today: date) -> Decision:
             "refund", "The order has not been delivered, so it can be cancelled and refunded in full.", ["CANCEL"],
             action="cancel_and_refund", fee_percent=percent, fee_paise=fee, amount_paise=amount,
             steps=["Cancel the shipment.",
-                   f"Refund {_rupees(amount)} to the customer.",
+                   f"Refund {rupees(amount)} to the customer.",
                    "If the refund definitely fails, the shipment is reinstated."])
 
     if facts.delivered_on is None or facts.delivered_on > today:
@@ -103,9 +103,9 @@ def evaluate(facts: OrderFacts, today: date) -> Decision:
 
     fee, amount = _split(facts.total_paise, percent)
     fee_text = f"a {percent}% restocking fee applies" if percent else "no restocking fee applies"
-    step = f"Refund {_rupees(amount)} to the customer"
+    step = f"Refund {rupees(amount)} to the customer"
     if fee:
-        step += f" ({_rupees(facts.total_paise)} less a {percent}% restocking fee of {_rupees(fee)})"
+        step += f" ({rupees(facts.total_paise)} less a {percent}% restocking fee of {rupees(fee)})"
     return decide(
         "refund", f"Day {days} after delivery is inside the {allowed}-day refund window, and {fee_text}.",
         dict.fromkeys([window, *fee_rules]),  # DEFECT can decide both; list it once
@@ -144,5 +144,5 @@ def _split(total_paise: int, percent: int) -> tuple[int, int]:
     return fee, total_paise - fee
 
 
-def _rupees(paise: int) -> str:
+def rupees(paise: int) -> str:
     return f"Rs {paise // 100:,}" + (f".{paise % 100:02}" if paise % 100 else "")

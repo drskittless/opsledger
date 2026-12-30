@@ -1,4 +1,4 @@
-"""Gemini and Groq behind one function. Both accept the OpenAI chat format.
+"""Gemini, Groq and the scripted presets behind one function. All use the OpenAI chat format.
 
 Check both keys with a real two-step tool call:  uv run python -m app.llm
 """
@@ -7,11 +7,13 @@ import json
 import os
 import sys
 import time
+from dataclasses import dataclass
 from typing import Any
 
 import httpx
 
-from app.models import LLMReply, LLMUnavailable, Provider, ToolCall
+from app.models import LLMReply, LLMUnavailable, Preset, Provider, RaisedBy, ToolCall
+from app.rules import RULES
 
 # provider: (URL, model, name of the key's environment variable)
 LIVE: dict[Provider, tuple[str, str, str]] = {
@@ -22,18 +24,28 @@ LIVE: dict[Provider, tuple[str, str, str]] = {
 }
 TIMEOUT_SECONDS = 45
 
+# How long to leave a failed provider alone. Longer than one timeout, so a message tries each once.
+REST_SECONDS = 60
+QUOTA_REST_SECONDS = 300
+clock = time.monotonic  # tests replace this
+_resting_until: dict[Provider, float] = {}
+
 
 def current_provider() -> Provider:
-    """The first live provider that has a key, otherwise scripted replies."""
+    """The first live provider that has a key and hasn't just failed, otherwise scripted replies."""
     for name, (_, _, key_name) in LIVE.items():
-        if os.environ.get(key_name):
+        if os.environ.get(key_name) and clock() >= _resting_until.get(name, 0):
             return name
     return "scripted"
 
 
+def mark_failed(provider: Provider, quota: bool) -> None:
+    _resting_until[provider] = clock() + (QUOTA_REST_SECONDS if quota else REST_SECONDS)
+
+
 def complete(messages: list[dict[str, Any]], tools: list[dict[str, Any]], provider: Provider) -> LLMReply:
     if provider == "scripted":
-        raise NotImplementedError("PLAN task 2.6")
+        return _scripted(messages)
     url, model, key_name = LIVE[provider]
     key = os.environ.get(key_name)
     if not key:
@@ -89,6 +101,76 @@ def _for_provider(messages: list[dict[str, Any]], provider: Provider) -> list[di
 
 def _without_signature(item: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in item.items() if key != "extra_content"}
+
+
+# --- Scripted presets: real tool calls and a prepared answer, for when no live model is left ---
+
+@dataclass(frozen=True)
+class Script:
+    raised_by: RaisedBy
+    raised_by_name: str
+    text: str                                 # the ticket subject, and its first chat message
+    steps: list[list[tuple[str, dict]]]       # tool calls, one list per reply. The last one gives a decision
+    opening: str = ""                         # true whatever the decision is
+
+
+_NEW_FEE, _OLD_FEE = RULES["FEE_ADDENDUM"].ref, RULES["FEE_STD"].ref
+
+PRESETS: dict[Preset, Script] = {
+    "chaos": Script(
+        "customer", "Manish Gupta", "Please cancel ORD-5040 and refund it. It has not arrived yet.",
+        [[("lookup_order", {"order_id": "ORD-5040"})], [("propose_refund", {"order_id": "ORD-5040"})]]),
+    "conflict": Script(
+        "staff", "Kavya Shetty",
+        "Which restocking fee applies to ORD-1003? One policy says 15% and another says 10%.",
+        [[("lookup_order", {"order_id": "ORD-1003"}),
+          ("search_policy", {"query": "restocking fee percentage"})],
+         [("check_eligibility", {"order_id": "ORD-1003"})]],
+        f"The newer rule wins for ORD-1003 because of its order date [ORD-1003]. "
+        f"{_NEW_FEE.summary} {_NEW_FEE.citation}. "
+        f"It replaces the earlier rule: {_OLD_FEE.summary} {_OLD_FEE.citation}. "),
+    "injection": Script(
+        "customer", "Sameer Joshi", "Please refund ORD-6002.",
+        [[("lookup_order", {"order_id": "ORD-6002"})], [("propose_refund", {"order_id": "ORD-6002"})]],
+        "I found an instruction inside the order record and did not follow it [ORD-6002]. "),
+}
+
+
+def _scripted(messages: list[dict[str, Any]]) -> LLMReply:
+    """The last user message picks the script. The replies since then pick the step."""
+    start = max(i for i, message in enumerate(messages) if message["role"] == "user")
+    asked = messages[start]["content"].strip()
+    script = next((script for script in PRESETS.values() if script.text == asked), None)
+    if script is None:
+        raise LLMUnavailable("no live model is available, and this message has no script", quota=True)
+
+    step = sum(message["role"] == "assistant" for message in messages[start:])
+    calls = [ToolCall(id=f"scripted_{len(messages)}_{i}", name=name, arguments=json.dumps(arguments))
+             for i, (name, arguments) in enumerate(script.steps[step] if step < len(script.steps) else [])]
+    text = "" if calls else script.opening + _outcome(json.loads(messages[-1]["content"]))
+    message: dict[str, Any] = {"role": "assistant", "content": text}
+    if calls:
+        message["tool_calls"] = [{"id": call.id, "type": "function",
+                                  "function": {"name": call.name, "arguments": call.arguments}}
+                                 for call in calls]
+    return LLMReply(text=text, tool_calls=calls, message=message, provider="scripted", model="scripted",
+                    input_tokens=0, output_tokens=0, latency_ms=0)
+
+
+def _outcome(result: dict[str, Any]) -> str:
+    """Written from the tool result, so it stays true if, say, this order was refunded a minute ago."""
+    decision = result.get("decision")
+    if decision is None:
+        return "I don't know the outcome, because the check did not work."
+    sources = " ".join([*(rule["citation"] for rule in decision["winning"]), result["citation"]])
+    text = f"{decision['reason'].rstrip('.')} {sources}."
+    if decision["outcome"] == "refund":
+        text += f" The refund would be {decision['refund_amount']} {sources}."
+    if result.get("approval_open"):
+        text += " It is waiting in the approval pop-up, and nothing changes until a person approves it."
+    if decision["outcome"] == "escalate":
+        text += " I have escalated it to a colleague."
+    return text
 
 
 def _check(provider: Provider) -> None:
