@@ -17,7 +17,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import agent, llm, refunds, sandbox
+from app import agent, llm, refunds, sandbox, trace
 from app.db import now, transaction
 from app.models import (TODAY, Approval, ApprovalClosed, ChatIn, ChaosIn, Decision, Escalation, MessageOut,
                         OrderRow, Refund, StateOut, TicketIn, TicketOut, TurnResult)
@@ -195,6 +195,14 @@ def check_again(refund_id: RecordId, request: Request, db: VisitorDb) -> Refund:
             return refunds.check_again(db, refund_id)
         except LookupError as error:
             raise HTTPException(404, "There is no such refund.") from error
+
+
+@app.get("/api/trace/{turn_id}")
+def get_trace(turn_id: str, db: VisitorDb) -> trace.Trace:
+    found = trace.of_turn(db, turn_id)
+    if found is None:
+        raise HTTPException(404, "There is no such reply.")
+    return found
 
 
 def _start_chat(session: str, address: str) -> None:

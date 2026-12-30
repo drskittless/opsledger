@@ -1,6 +1,6 @@
 # Progress
 
-**Now:** Gate 3 is complete: its checks pass on the live URL (commit `d015ccb`) and the author's post-mortem is in the README. Waiting for approval. Submission closes at 12:00 PM IST on 31 Dec 2026. Gate 2 was approved on 31 Dec 2026.
+**Now:** Gate 3 is complete: its checks pass on the live URL (commit `d015ccb`) and the author's post-mortem is in the README. Approved on 31 Dec 2026. Gate 4 (PLAN tasks 4.1 and 4.2) in progress. If Gate 4 goes wrong, go back to `d015ccb`. Submission closes at 12:00 PM IST on 31 Dec 2026. Gate 2 was approved on 31 Dec 2026.
 
 - Live: https://opsledger-8toq.onrender.com
 - Repo: https://github.com/drskittless/opsledger

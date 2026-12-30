@@ -26,6 +26,8 @@ Browser (one page) -> FastAPI -> agent loop -> LLM (Gemini -> Groq -> scripted p
 | `app/search.py` | Keyword search over policy sections (SQLite FTS5, BM25). Indexes only the 11 named policy files, never a folder's `AGENTS.md` |
 | `app/llm.py` | Gemini, Groq and scripted models behind one function |
 | `app/agent.py` | The loop, tool dispatch and citation check |
+| `app/grounding.py` | Compares the numbers in a reply with the evidence it cites |
+| `app/trace.py` | One reply step by step, with time, tokens and cost |
 | `app/static/` | One HTML page, one CSS file, one JS file |
 | `policies/` | 10 documents plus the addendum |
 | `data/seed.py` | Builds the read-only `seed.db` |
