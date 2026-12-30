@@ -1,6 +1,6 @@
 # Progress
 
-**Now:** every Gate 1 pass check has been run and passed. Waiting for the author's approval to start Gate 2.
+**Now:** Gate 1 approved on 30 Dec 2026. Gate 2 wave A (PLAN tasks 2.1 to 2.4) in progress.
 
 - Live: https://opsledger-8toq.onrender.com
 - Repo: https://github.com/drskittless/opsledger

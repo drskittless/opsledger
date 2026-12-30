@@ -42,20 +42,21 @@ Browser (one page) -> FastAPI -> agent loop -> LLM (Gemini -> Groq -> scripted p
 ## 4. Policy rules
 Money is whole paise in INR. Days are counted by date from delivery, so "after 14 days" means day 15 onward. Fees round half up to the paisa.
 
-| ID | Rule | Document |
-|---|---|---|
-| WINDOW_STD | Refundable for 30 days after delivery | Refund Policy |
-| FEE_STD | 15% restocking fee after 14 days | Restocking Fees |
-| FEE_ADDENDUM | That fee is 10% for orders **placed** on or after 2026-11-15 | Addendum 2026-11 |
-| DEFECT | Verified defect: no fee, refundable for 90 days | Warranty and Defects |
-| TIER_ENT | Enterprise accounts pay no restocking fee | Account Tier Rules |
-| REGION_REMOTE | Remote regions get 45 days instead of 30 | Regional Exceptions |
-| CANCEL | Not yet delivered: cancel shipment, full refund, no fee | Cancellations |
-| FRAUD_HOLD | Account or order on hold: escalate | Fraud Escalation |
-| LIMIT | Order total above Rs 50,000: escalate | Approvals and Limits |
-| ONE_REFUND | One refund per order, whole order only | Refund Policy |
+| ID | Rule | Section | `Rule:` values |
+|---|---|---|---|
+| WINDOW_STD | Refundable for 30 days after delivery | Refund Policy 2.1 | `days=30` |
+| ONE_REFUND | One refund per order, whole order only | Refund Policy 3.1 | `max_refunds=1` |
+| FEE_STD | 15% restocking fee after 14 days | Restocking Fees 2.1 | `percent=15 after_days=14` |
+| FEE_ADDENDUM | That fee is 10% for orders **placed** on or after 2026-11-15 | Addendum 2026-11 1.1 | `percent=10 placed_from=2026-11-15` |
+| DEFECT | Verified defect: no fee, refundable for 90 days | Warranty and Defects 2.1 | `percent=0 days=90` |
+| TIER_ENT | Enterprise accounts pay no restocking fee | Account Tier Rules 2.1 | `percent=0` |
+| REGION_REMOTE | Remote regions get 45 days instead of 30 | Regional Exceptions 2.1 | `days=45` |
+| CANCEL | Not yet delivered: cancel shipment, full refund, no fee | Cancellations 2.1 | `percent=0` |
+| LOST | Lost shipment: escalate | Shipping and SLA 3.1 | `outcome=escalate` |
+| FRAUD_HOLD | Account or order on hold: escalate | Fraud Escalation 2.1 | `outcome=escalate` |
+| LIMIT | Order total above Rs 50,000: escalate | Approvals and Limits 2.1 | `max_paise=5000000` |
 
-The other two documents are Shipping and SLA, and Policy Precedence.
+The eleventh document is Policy Precedence. In a policy file, a rule's section ends with a line such as `Rule: FEE_STD percent=15 after_days=14`. In code, `rules.RULES[id].values` holds the same names and values, and the engine reads them from there.
 
 **Precedence:** fraud hold beats everything; a specific exception beats a general rule; the addendum replaces only the rule it names, by order date.
 
@@ -152,8 +153,10 @@ provider.pay(db, order_id, key, amount_paise) -> ProviderReply
 provider.payment_status / void_payment(db, order_id, key) -> ProviderReply
 sandbox.create() -> id;  sandbox.connect(id);  sandbox.lock(id)
 search.search(query, k=4) -> list[Section]
+search.all_sections() -> list[Section]              score 0, used to check that a citation exists
+rules.RULES: dict[rule_id, Rule(ref: RuleRef, values: dict[str, int | str])]
 llm.complete(messages, tools, provider) -> LLMReply   raises LLMUnavailable
-agent.run_turn(db, ticket_id, user_text) -> TurnResult
+agent.run_turn(db, ticket_id, user_text, only=None) -> TurnResult   only: use this provider, no fallback
 ```
 | Route | Purpose |
 |---|---|

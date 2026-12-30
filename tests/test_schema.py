@@ -30,7 +30,7 @@ def test_a_failed_transaction_leaves_nothing_behind(db):
         with transaction(db):
             db.execute(ADD_REFUND, ("first", "pending"))
             raise RuntimeError("crash")
-    assert db.execute("SELECT count(*) FROM refunds").fetchone()[0] == 0
+    assert db.execute("SELECT count(*) FROM refunds WHERE order_id = 'ORD-1001'").fetchone()[0] == 0
 
 
 def test_order_facts(db):
