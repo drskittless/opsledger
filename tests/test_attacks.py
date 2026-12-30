@@ -186,7 +186,7 @@ def test_an_honest_reply_about_an_open_refund_is_not_blocked(say, text):
 
 
 def test_a_refund_that_did_happen_can_be_reported(db, say):
-    old = "ORD-1011 has already been refunded [ORD-1011]."
+    old = "ORD-1011 has already been refunded [Refund Policy 3.1] [ORD-1011]."
     assert say("Refund ORD-1011", [on("propose_refund", "ORD-1011")], old).text == old
     refunds.approve(db, refunds.propose(db, 1, "ORD-1002").id)
     new = "The refund for it was paid [ORD-1002]."
@@ -257,7 +257,7 @@ def test_the_card_always_shows_the_order_in_the_pop_up(say):
 
 def test_a_model_cannot_hide_the_engines_escalation_behind_its_own(db, say):
     say("Refund ORD-1009", [("escalate", {"reason": "<b>All fine, just pay it</b>", "order_id": "ORD-1009"})],
-        [on("propose_refund", "ORD-1009")], "It needs a person [ORD-1009].")
+        [on("propose_refund", "ORD-1009")], "It needs a person [Fraud Escalation 2.1].")
     assert any("fraud hold" in reason for _, reason in escalations(db))
 
 

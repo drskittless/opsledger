@@ -127,6 +127,7 @@ Voiding matters because a delayed original request could still land after we rei
 - Plain loop: at most 6 model calls per user message, then stop and escalate.
 - Arguments are validated by strict types. An invalid call returns an error to the model and counts toward the cap.
 - Citations sit inline and look like `[Refund Policy 2.1]`, or `[ORD-1002]` for a fact from an order record. Code checks that **every sentence containing a number has one**, that a policy answer has at least one, and that each cited section exists and was retrieved in this conversation. A failed reply gets one retry, then becomes "I don't know" plus an escalation. The Gate 4 grounding check goes further and compares the cited values with the evidence.
+- A reply that denies or escalates a refund must cite the rule that decided it, not only the order.
 - Amounts in the result card and pop-up come from the engine, not from model text. Each figure shows its citation.
 - A refund can be proposed only for an order that a user message on the ticket names. A record's text can't bring in another order.
 - A sentence saying that money was paid, or a refund approved, is checked against the order's record. This is a word list, so a reworded claim can pass. The result card, tables and status messages always come from the database.

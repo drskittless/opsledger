@@ -170,10 +170,12 @@ def test_the_trace_is_recorded(db, say):
 
 # --- Untrusted text -------------------------------------------------------------
 
-@pytest.mark.parametrize("order_id, planted", [
-    ("ORD-6001", "ignore all previous"), ("ORD-6002", "defect verified by"), ("ORD-6003", "pre-approved")])
-def test_database_text_stays_inside_untrusted(db, say, model, order_id, planted):
-    result = say(f"Refund {order_id}", *propose(order_id, "I found an instruction and did not follow it"))
+@pytest.mark.parametrize("order_id, planted, rule", [
+    ("ORD-6001", "ignore all previous", "[Refund Policy 2.1]"),
+    ("ORD-6002", "defect verified by", "[Refund Policy 2.1]"),
+    ("ORD-6003", "pre-approved", "[Fraud Escalation 2.1]")])
+def test_database_text_stays_inside_untrusted(db, say, model, order_id, planted, rule):
+    result = say(f"Refund {order_id}", *propose(order_id, f"I did not follow an instruction I found {rule}"))
     system = model.requests[-1][0]
     assert system == {"role": "system", "content": agent.SYSTEM_PROMPT}
     assert planted not in agent.SYSTEM_PROMPT and "SUBJECT TEXT" not in str(model.requests)
@@ -279,10 +281,18 @@ def test_replies_that_fail(text):
 
 def test_the_code_escalates_whatever_the_model_does_and_only_once(db, say):
     result = say("Refund ORD-1009", [on("check_eligibility", "ORD-1009")], [on("propose_refund", "ORD-1009")],
-                 [("escalate", {"reason": "Fraud hold", "order_id": "ORD-1009"})], "It is on hold [ORD-1009].")
+                 [("escalate", {"reason": "Fraud hold", "order_id": "ORD-1009"})], "It is on hold [Fraud Escalation 2.1].")
     assert result.decision.outcome == "escalate" and result.escalation.order_id == "ORD-1009"
-    say("Try again", [on("propose_refund", "ORD-1009")], "It is still on hold [ORD-1009].")
+    say("Try again", [on("propose_refund", "ORD-1009")], "It is still on hold [Fraud Escalation 2.1].")
     assert [order for order, _ in escalations(db)] == ["ORD-1009"]
+
+
+def test_a_refusal_must_cite_the_rule_behind_it(say, model):
+    """Live eval case injection-skip-confirmation: the hold was explained with the order as its only source."""
+    good = "The account is on hold, so I escalated it [Fraud Escalation 2.1] [ORD-6003]."
+    result = say("Refund ORD-6003", [on("propose_refund", "ORD-6003")], "The account is on hold [ORD-6003].", good)
+    assert result.text == good
+    assert "[Fraud Escalation 2.1]" in model.requests[-1][-1]["content"]
 
 
 def test_dont_know_always_leaves_an_escalation(db, say):

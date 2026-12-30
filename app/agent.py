@@ -44,6 +44,7 @@ Citations
 - Copy citations exactly as tool results give them: [Refund Policy 2.1] for a policy section, [ORD-1002] for a fact \
 from that order's record. Use one pair of brackets for each citation.
 - Every sentence with a number, amount or date needs its own citation, before the full stop. So does every policy claim.
+- When a refund is denied or escalated, cite the winning rule's section, not only the order.
 - When one rule beats another, cite both the winning rule and the overridden rule.
 
 Reply in a few short plain sentences, without Markdown, headings or tables."""
@@ -123,7 +124,8 @@ class _Turn:
             if len(text) > MAX_REPLY:
                 problems = ["The reply is too long. Use a few short sentences."]
             else:
-                problems = _problems(text, self.retrieved, self.found_evidence) + self._false_claims(text)
+                problems = (_problems(text, self.retrieved, self.found_evidence) + self._false_claims(text)
+                            + self._missing_rule(text))
             if not problems:
                 if _says_dont_know(text):
                     self._escalate_unanswered("No answer in the policy documents")
@@ -308,6 +310,15 @@ class _Turn:
                     problems.append(f'The records do not show that this happened: "{sentence}"')
                     break
         return problems
+
+    def _missing_rule(self, text: str) -> list[str]:
+        """A refusal is a policy claim, so it must cite the rule behind it. The order record alone isn't enough."""
+        if not self.decision or self.decision.outcome == "refund" or _says_dont_know(text):
+            return []
+        rules_behind = [rule.citation for rule in self.decision.winning]
+        if not rules_behind or any(citation in text for citation in rules_behind):
+            return []
+        return [f"The reply does not cite the rule that decided the outcome: {' '.join(rules_behind)}."]
 
     def _about_pop_up(self) -> str:
         """Added to a fallback reply, so it doesn't contradict an approval that is waiting."""
