@@ -8,30 +8,102 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <header>
+  <header class="top">
     <div>
       <h1>OpsLedger</h1>
-      <p>Refunds an order once, never twice.</p>
+      <p class="muted">Refunds an order once, never twice.</p>
     </div>
     <div class="controls">
       <span>Demo date <strong id="today">…</strong></span>
-      <span>Replies from <strong id="provider">…</strong></span>
-      <label><input type="checkbox" id="chaos"> Chaos Mode</label>
+      <span id="provider">Connecting…</span>
+      <div class="chaos">
+        <label><input type="checkbox" id="chaos" aria-describedby="chaos-help"> Chaos Mode</label>
+        <span id="chaos-help" class="muted">Payment outages on ORD-5030 and ORD-5040 only.</span>
+      </div>
       <button id="reset" type="button">Reset demo</button>
     </div>
   </header>
+
   <main>
-    <p id="notice" role="status" hidden></p>
-    <h2>Orders</h2>
-    <div class="scroll">
-      <table>
-        <thead>
-          <tr><th>Order</th><th>Customer</th><th>Item</th><th>Placed</th><th>Delivered</th><th class="money">Total</th><th>Status</th></tr>
-        </thead>
-        <tbody id="orders"></tbody>
-      </table>
-    </div>
+    <section class="chat" aria-labelledby="ticket-title">
+      <div class="ticket">
+        <div>
+          <h2 id="ticket-title">No ticket open</h2>
+          <p id="ticket-by" class="muted">Start with an example, or type a request below.</p>
+        </div>
+        <div class="buttons">
+          <button type="button" data-raised-by="customer">New customer ticket</button>
+          <button type="button" data-raised-by="staff">New staff ticket</button>
+        </div>
+      </div>
+      <div class="presets buttons" role="group" aria-labelledby="presets-label">
+        <span id="presets-label" class="muted">Examples</span>
+        <button type="button" data-preset="chaos">Payment outage</button>
+        <button type="button" data-preset="conflict">Conflicting policies</button>
+        <button type="button" data-preset="injection">Hidden instructions</button>
+      </div>
+
+      <div id="messages" role="log" aria-label="Conversation" tabindex="0"></div>
+      <p id="working" role="status"></p>
+      <p id="notice" role="alert" hidden></p>
+      <div id="waiting" hidden>
+        <span id="waiting-text"></span>
+        <button id="review" type="button" class="primary">Review refund</button>
+      </div>
+
+      <form id="composer">
+        <label for="text">Message</label>
+        <textarea id="text" rows="2" maxlength="2000" required aria-describedby="text-help"></textarea>
+        <span id="text-help" class="muted">Enter sends. Shift+Enter adds a line.</span>
+        <button class="primary">Send</button>
+      </form>
+    </section>
+
+    <aside>
+      <section aria-labelledby="result-title">
+        <h2 id="result-title">Latest decision</h2>
+        <div id="result"></div>
+      </section>
+      <section aria-labelledby="escalations-title">
+        <h2 id="escalations-title">Open escalations</h2>
+        <ul id="escalations"></ul>
+      </section>
+    </aside>
+
+    <section class="wide" aria-labelledby="refunds-title">
+      <h2 id="refunds-title">Refunds</h2>
+      <div class="scroll" tabindex="0" role="region" aria-labelledby="refunds-title">
+        <table>
+          <thead><tr><th>Order</th><th class="money">Amount</th><th>Status</th><th>Action</th><th>Payment attempts</th><th>Created</th><th>Detail</th></tr></thead>
+          <tbody id="refunds"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="wide" aria-labelledby="orders-title">
+      <h2 id="orders-title">Orders</h2>
+      <div class="scroll" tabindex="0" role="region" aria-labelledby="orders-title">
+        <table>
+          <thead><tr><th>Order</th><th>Customer</th><th>Item</th><th>Placed</th><th>Delivered</th><th class="money">Total</th><th>Order status</th><th>Shipment</th></tr></thead>
+          <tbody id="orders"></tbody>
+        </table>
+      </div>
+    </section>
   </main>
+
+  <footer class="muted">This demo runs on a free host. The first load after a quiet spell can take about a minute.</footer>
+
+  <dialog id="approval" aria-labelledby="approval-title">
+    <div class="dialog-head">
+      <h2 id="approval-title" tabindex="-1"></h2>
+      <button id="later" type="button" class="quiet">Decide later</button>
+    </div>
+    <div id="approval-body"></div>
+    <div class="dialog-actions">
+      <button id="reject" type="button">Reject</button>
+      <button id="approve" type="button" class="primary">Approve refund</button>
+    </div>
+  </dialog>
   <script src="/static/app.js"></script>
 </body>
 </html>

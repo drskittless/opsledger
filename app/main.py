@@ -2,9 +2,12 @@
 
 import os
 import sqlite3
+import time
+from collections import defaultdict, deque
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from threading import Lock
 from typing import Annotated
 from urllib.parse import urlsplit
 
@@ -13,15 +16,23 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import llm, sandbox
-from app.models import (TODAY, Approval, ChaosIn, Decision, Escalation, MessageOut, OrderRow, Refund,
-                        StateOut, TicketOut)
+from app import agent, llm, refunds, sandbox
+from app.db import now, transaction
+from app.models import (TODAY, Approval, ApprovalClosed, ChatIn, ChaosIn, Decision, Escalation, MessageOut,
+                        OrderRow, Refund, StateOut, TicketIn, TicketOut, TurnResult)
 from data import seed
 
 load_dotenv()  # local .env only. On Render the keys are already in the environment
 
 STATIC = Path(__file__).parent / "static"
 COOKIE = "opsledger_session"
+# Chat messages allowed as (count, seconds). They protect the small free model quota we all share.
+SESSION_LIMIT = (8, 60)
+ADDRESS_LIMIT = (60, 3600)
+
+_recent: defaultdict[str, deque[float]] = defaultdict(deque)  # when each session or address last chatted
+_chatting: set[str] = set()                                   # sessions with a reply in progress
+_chat_guard = Lock()                                          # protects the two above
 
 
 @asynccontextmanager
@@ -85,6 +96,14 @@ def get_state(request: Request, response: Response) -> StateOut:
         sandbox_id = _new_sandbox(request, response)
     db = sandbox.connect(sandbox_id)
     try:
+        # A pending refund while nobody holds the lock means a crash cut it short, so finish it now.
+        lock = sandbox.lock(sandbox_id)
+        if lock.acquire(blocking=False):
+            try:
+                for refund in refunds.recover(db):
+                    _tell(db, refund)
+            finally:
+                lock.release()
         return _state(db, was_reset)
     finally:
         db.close()
@@ -101,6 +120,119 @@ def reset(request: Request, response: Response) -> dict[str, bool]:
 def set_chaos(body: ChaosIn, db: VisitorDb) -> dict[str, bool]:
     db.execute("UPDATE demo SET chaos = ?", (body.on,))
     return {"chaos": body.on}
+
+
+@app.post("/api/tickets")
+def open_ticket(body: TicketIn, request: Request, db: VisitorDb) -> TicketOut:
+    """A preset's subject is also its first chat message. The page sends it like any other message."""
+    if request.cookies[COOKIE] in _chatting:  # its reply could still open an approval on the old ticket
+        raise HTTPException(409, "Still working on your last message.")
+    raised_by, name, subject = body.raised_by, f"Demo {body.raised_by}", "New request"
+    if body.preset:
+        preset = llm.PRESETS[body.preset]
+        raised_by, name, subject = preset.raised_by, preset.raised_by_name, preset.text
+    refunds.void_open(db, "A new ticket was opened.")
+    with transaction(db):
+        if body.preset == "chaos":
+            db.execute("UPDATE demo SET chaos = 1")
+        db.execute("INSERT INTO tickets (raised_by, raised_by_name, subject, preset, created_at)"
+                   " VALUES (?, ?, ?, ?, ?)", (raised_by, name, subject, body.preset, now()))
+    return _newest_ticket(db)
+
+
+@app.post("/api/chat")
+def chat(body: ChatIn, request: Request, db: VisitorDb) -> TurnResult:
+    if not db.execute("SELECT 1 FROM tickets WHERE id = ?", (body.ticket_id,)).fetchone():
+        raise HTTPException(404, "There is no such ticket.")
+    session = request.cookies[COOKIE]
+    _start_chat(session, request.client.host if request.client else "unknown")
+    try:
+        return agent.run_turn(db, body.ticket_id, body.text)
+    finally:
+        _chatting.discard(session)
+
+
+@app.post("/api/approvals/{approval_id}/approve")
+def approve(approval_id: int, request: Request, db: VisitorDb) -> Refund:
+    """The only way a refund starts. A second click waits for the first, then gets the same refund."""
+    with sandbox.lock(request.cookies[COOKIE]):
+        first_click = _approval_status(db, approval_id) == "open"
+        try:
+            refund = refunds.approve(db, approval_id)
+        except ApprovalClosed as error:
+            raise HTTPException(409, str(error)) from error
+        if first_click:
+            _tell(db, refund)
+    return refund
+
+
+@app.post("/api/approvals/{approval_id}/reject")
+def reject(approval_id: int, request: Request, db: VisitorDb) -> Approval:
+    with sandbox.lock(request.cookies[COOKIE]):
+        _approval_status(db, approval_id)
+        try:
+            approval = refunds.reject(db, approval_id)
+        except ApprovalClosed as error:
+            raise HTTPException(409, str(error)) from error
+        _notice(db, approval.ticket_id, f"The refund for {approval.order_id} was rejected. Nothing was changed.")
+    return approval
+
+
+@app.post("/api/refunds/{refund_id}/check")
+def check_again(refund_id: int, request: Request, db: VisitorDb) -> Refund:
+    with sandbox.lock(request.cookies[COOKIE]):
+        row = db.execute("SELECT status FROM refunds WHERE id = ?", (refund_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "There is no such refund.")
+        refund = refunds.check_again(db, refund_id)
+        if row["status"] == "unknown":
+            _tell(db, refund)
+    return refund
+
+
+def _start_chat(session: str, address: str) -> None:
+    """Refuse a second message while one is being answered, and too many in a row."""
+    with _chat_guard:
+        if session in _chatting:
+            raise HTTPException(409, "Still working on your last message.")
+        clock = time.monotonic()
+        limits = {f"session {session}": SESSION_LIMIT, f"address {address}": ADDRESS_LIMIT}
+        for key in [k for k, times in _recent.items() if clock - times[-1] > ADDRESS_LIMIT[1]]:
+            del _recent[key]  # quiet for an hour: forget it, so this never grows without end
+        for key, (count, seconds) in limits.items():
+            if sum(clock - sent < seconds for sent in _recent.get(key, ())) >= count:
+                raise HTTPException(429, "Too many messages. Please wait a little and try again.")
+        for key, (count, _) in limits.items():
+            _recent[key].append(clock)
+            while len(_recent[key]) > count:
+                _recent[key].popleft()
+        _chatting.add(session)
+
+
+def _approval_status(db: sqlite3.Connection, approval_id: int) -> str:
+    row = db.execute("SELECT status FROM approvals WHERE id = ?", (approval_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "There is no such approval.")
+    return row["status"]
+
+
+def _tell(db: sqlite3.Connection, refund: Refund) -> None:
+    """Say in the ticket how a refund ended. Written by code, so it can't claim more than happened."""
+    text = {
+        "succeeded": f"The refund for {refund.order_id} succeeded with one payment.",
+        "failed": f"The refund for {refund.order_id} failed and nothing was paid. {refund.reason or ''}",
+        "unknown": f"The refund for {refund.order_id} is unknown, not failed: the payment company has not "
+                   "confirmed it. It was escalated, and a second refund is blocked until \"Check again\" settles it.",
+        "pending": f"The refund for {refund.order_id} is still in progress.",
+    }[refund.status]
+    ticket = db.execute("SELECT ticket_id FROM approvals WHERE id = ?", (refund.approval_id,)).fetchone()
+    if ticket:
+        _notice(db, ticket["ticket_id"], text.strip())
+
+
+def _notice(db: sqlite3.Connection, ticket_id: int, text: str) -> None:
+    db.execute("INSERT INTO messages (ticket_id, role, text, created_at) VALUES (?, 'notice', ?, ?)",
+               (ticket_id, text, now()))
 
 
 def _new_sandbox(request: Request, response: Response) -> str:

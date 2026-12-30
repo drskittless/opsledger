@@ -1,18 +1,181 @@
 "use strict";
 
+// The page only shows and asks. Every amount and decision comes from the API.
+let state = null;      // the last /api/state reply
+let decision = null;   // the last engine decision on this ticket, for the result panel
+let approvalId = null; // the approval that decision opened, if any
+let busy = false;      // one action at a time
+
 const byId = (id) => document.getElementById(id);
-const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 0 });
+const money = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, trailingZeroDisplay: "stripIfInteger" });
+const rupees = (paise) => `Rs ${money.format(paise / 100)}`; // the same format as the engine's own text
+const words = (value) => value.replaceAll("_", " ");
+const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+const OUTCOMES = {
+  refund: ["Refund allowed", "good"],
+  deny: ["Refund denied", "bad"],
+  escalate: ["Needs a person", "warn"],
+};
+const STATUSES = {
+  pending: ["In progress", ""],
+  succeeded: ["Succeeded", "good"],
+  failed: ["Failed", "bad"],
+  unknown: ["Unknown, not failed", "unknown"],
+};
+const ACTIONS = { refund: "Refund", cancel_and_refund: "Cancel shipment and refund" };
+
+// --- Building blocks. Text always goes in as a text node, never as HTML ---
+
+function el(tag, className, ...children) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.append(...children);
+  return node;
+}
+
+const badge = ([text, kind]) => el("span", `badge ${kind}`, text);
+const cite = (label) => el("span", label.startsWith("ORD-") ? "cite order" : "cite", label);
+const ruleCite = (rule) => cite(`${rule.doc} ${rule.section}`);
+
+/** Turns [ORD-1002] and [Refund Policy 2.1] into chips. The rest stays plain text. */
+function withCitations(text) {
+  return text.split(/(\[(?:ORD-\d{4}|[^[\]\n]+ \d+\.\d+)\])/).map((part, index) =>
+    index % 2 ? cite(part.slice(1, -1)) : part);
+}
+
+function figures(d) {
+  const row = (label, ...value) => el("div", "", el("dt", "", label), el("dd", "", ...value));
+  const rows = [row("Order total", rupees(d.total_paise), " ", cite(d.order_id))];
+  if (d.outcome === "refund") {
+    // The engine lists the rule that set the fee last.
+    rows.push(row("Restocking fee", `${d.fee_percent}%, ${rupees(d.fee_paise)} `, ruleCite(d.winning.at(-1))));
+    rows.push(row("Amount to refund", el("strong", "", rupees(d.amount_paise))));
+  }
+  return el("dl", "figures", ...rows);
+}
+
+function rules(d) {
+  const list = (title, items) => items.length ? [
+    el("h3", "", title),
+    el("ul", "rules", ...items.map((rule) => el("li", "", `${rule.summary} `, ruleCite(rule)))),
+  ] : [];
+  return [...list("Rules applied", d.winning), ...list("Rules overridden", d.overridden)];
+}
+
+// --- Drawing the page from the state ---
+
+function draw() {
+  const scripted = state.provider === "scripted";
+  byId("today").textContent = state.today;
+  byId("provider").textContent = scripted ? "Scripted replies" : `Replies from ${state.provider === "groq" ? "Groq" : "Gemini"}`;
+  byId("provider").className = scripted ? "badge warn" : "";
+  byId("chaos").checked = state.chaos;
+  drawWaiting();
+  drawTicket();
+  drawResult();
+  drawEscalations();
+  drawTables();
+}
+
+function drawTicket() {
+  const { ticket } = state;
+  const box = byId("messages");
+  byId("ticket-title").textContent = ticket ? `Ticket ${ticket.id}` : "No ticket open";
+  byId("ticket-by").textContent = ticket ? `Raised by ${ticket.raised_by_name} (${ticket.raised_by})`
+                                         : "Start with an example, or type a request below.";
+  if (box.dataset.ticket !== String(ticket?.id)) {
+    box.replaceChildren();
+    box.dataset.ticket = ticket?.id;
+  }
+  box.querySelector(".unsent")?.remove();
+  // Add only what is new, so a screen reader doesn't hear the whole conversation again.
+  const fresh = (ticket?.messages ?? []).slice(box.children.length);
+  fresh.forEach((message) => addMessage(message.role, message.text));
+}
+
+function addMessage(role, text, extraClass = "") {
+  const who = { user: state.ticket.raised_by_name, assistant: "OpsLedger", notice: "Status update" }[role];
+  byId("messages").append(
+    el("div", `message ${role} ${extraClass}`, el("span", "who", who), el("p", "", ...withCitations(text))));
+  showLatest();
+}
+
+function showLatest() {
+  byId("messages").scrollTop = byId("messages").scrollHeight;
+}
+
+const isExpired = (approval) => new Date(approval.expires_at) < new Date();
+
+/** The bar that brings the pop-up back while an approval is open. */
+function drawWaiting() {
+  const approval = state?.approval;
+  byId("waiting").hidden = !approval;
+  if (!approval) return;
+  const what = `Refund of ${rupees(approval.decision.amount_paise)} for ${approval.order_id}`;
+  byId("waiting-text").textContent = isExpired(approval)
+    ? `${what} has expired. Ask for it again in the chat.`
+    : `${what} is waiting for your approval until ${clock(approval.expires_at)}.`;
+}
+
+function drawResult() {
+  if (!decision) {
+    byId("result").replaceChildren(el("p", "muted", "No decision on this ticket yet."));
+    return;
+  }
+  const parts = [badge(OUTCOMES[decision.outcome])];
+  if (decision.outcome === "refund") {
+    parts.push(el("p", "amount", rupees(decision.amount_paise)));
+    // Past refunds in the seed have no approval either, so never match on "none".
+    const refund = approvalId && state.refunds.find((r) => r.approval_id === approvalId);
+    if (!approvalId) parts.push(el("p", "", "Checked only. No refund has been requested."));
+    else if (refund) parts.push(el("p", "", "Refund status: ", badge(STATUSES[refund.status])));
+    else if (state.approval?.id === approvalId) parts.push(el("p", "", "Waiting for your approval. Nothing has been paid."));
+    else parts.push(el("p", "", "This approval is closed. Nothing was paid."));
+  }
+  byId("result").replaceChildren(...parts, el("p", "", decision.reason), figures(decision), ...rules(decision));
+}
+
+function drawEscalations() {
+  const items = state.escalations.map((escalation) => {
+    const refund = state.refunds.find((r) => r.id === escalation.refund_id);
+    const item = el("li", "", el("p", "", ...(escalation.order_id ? [cite(escalation.order_id), " "] : []), escalation.reason));
+    if (refund?.status === "unknown") {
+      const button = el("button", "", "Check again");
+      button.type = "button";
+      button.setAttribute("aria-label", `Check again on the refund for ${refund.order_id}`);
+      button.addEventListener("click", () => run("Asking the payment company…", () => api(`/api/refunds/${refund.id}/check`, {})));
+      item.append(badge(STATUSES.unknown), el("br"), button);
+    }
+    return item;
+  });
+  byId("escalations").replaceChildren(...(items.length ? items : [el("li", "muted", "None open.")]));
+}
+
+function drawTables() {
+  const row = (orderId, moneyColumn, cells) => {
+    const line = el("tr", orderId === decision?.order_id ? "current" : "", ...cells.map((cell) => el("td", "", cell)));
+    line.cells[moneyColumn].className = "money";
+    return line;
+  };
+  byId("refunds").replaceChildren(...state.refunds.map((r) => row(r.order_id, 1, [
+    r.order_id, rupees(r.amount_paise), badge(STATUSES[r.status]), ACTIONS[r.action], r.attempts,
+    r.created_at.slice(0, 10), r.reason ?? ""])));
+  byId("orders").replaceChildren(...state.orders.map((o) => row(o.id, 5, [
+    o.id, o.customer, o.item, o.placed_on, o.delivered_on ?? "Not delivered", rupees(o.total_paise),
+    words(o.status), words(o.shipment_status)])));
+}
+
+// --- Talking to the server ---
 
 async function api(path, body) {
-  const options = body && {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  };
-  const response = await fetch(path, options);
-  const data = await response.json();
-  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "That request was not valid.");
-  return data;
+  const options = body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const response = await fetch(path, options).catch(() => {
+    throw new Error("Could not reach the server. It may be waking up. Try again in a minute.");
+  });
+  const data = await response.json().catch(() => ({})); // a crash or a proxy error page isn't JSON
+  if (response.ok) return data;
+  throw new Error(typeof data.detail === "string" ? data.detail : `The server could not do that (error ${response.status}).`);
 }
 
 function showNotice(text) {
@@ -20,44 +183,161 @@ function showNotice(text) {
   byId("notice").hidden = !text;
 }
 
-function draw(state) {
-  byId("today").textContent = state.today;
-  byId("provider").textContent = state.provider === "scripted" ? "scripted replies" : state.provider;
-  byId("chaos").checked = state.chaos;
-  byId("orders").replaceChildren(...state.orders.map((order) => {
-    const row = document.createElement("tr");
-    const cells = [order.id, order.customer, order.item, order.placed_on, order.delivered_on ?? "-",
-                   rupees.format(order.total_paise / 100),
-                   order.status === "open" ? order.shipment_status.replace("_", " ") : order.status];
-    cells.forEach((text, index) => {
-      const cell = document.createElement("td");
-      cell.textContent = text; // never innerHTML: this text comes from outsiders
-      if (index === 5) cell.className = "money";
-      row.append(cell);
-    });
-    return row;
-  }));
-}
-
 async function refresh() {
-  const state = await api("/api/state");
-  draw(state);
-  if (state.was_reset) showNotice("The free host restarted, so your demo data was reset.");
-}
-
-async function run(action) {
-  try {
-    showNotice("");
-    await action();
-    await refresh();
-  } catch (error) {
-    showNotice(error.message);
+  const before = state?.approval;
+  state = await api("/api/state");
+  if (!state.ticket) forgetDecision(); // the demo was reset
+  if (!decision && state.approval) { // after a page reload
+    decision = state.approval.decision;
+    approvalId = state.approval.id;
+  }
+  draw();
+  if (state.was_reset) {
+    showNotice("The free host restarted, so your demo data was reset.");
+  } else if (before && before.id !== state.approval?.id && !state.refunds.some((r) => r.approval_id === before.id)) {
+    showNotice(`The earlier approval for ${before.order_id} is void. Nothing was refunded on it.`);
   }
 }
 
-byId("reset").addEventListener("click", () => run(async () => {
-  await api("/api/reset", {});
-  showNotice("Fresh copy ready.");
+function setBusy(label) {
+  busy = Boolean(label);
+  byId("working").textContent = label;
+  document.querySelectorAll("button, #chaos").forEach((control) => { control.disabled = busy; });
+}
+
+/** Every action goes through here: one at a time, then ask the server what is true now. */
+async function run(label, action) {
+  if (busy) return;
+  const hadFocus = document.activeElement !== document.body;
+  const openBefore = state?.approval?.id;
+  showNotice("");
+  setBusy(label);
+  let problem = "";
+  try {
+    if (action && !state) await refresh(); // the first load failed
+    await action?.();
+  } catch (error) {
+    problem = error.message;
+  }
+  try {
+    await refresh();
+  } catch (error) {
+    problem ||= error.message;
+  }
+  setBusy("");
+  if (problem && !state?.was_reset) showNotice(problem);
+  showLatest(); // the bars under the chat may have changed its height
+  // The clicked button may be gone after the redraw, so don't leave the keyboard user nowhere.
+  if (hadFocus && document.activeElement === document.body) byId("messages").focus({ preventScroll: true });
+  if (state?.approval && state.approval.id !== openBefore) openApproval();
+}
+
+// --- Tickets and chat ---
+
+function forgetDecision() {
+  decision = null;
+  approvalId = null;
+}
+
+async function openTicket(body) {
+  const ticket = await api("/api/tickets", body);
+  forgetDecision();
+  await refresh();
+  return ticket;
+}
+
+async function sendMessage(text) {
+  try {
+    if (!state.ticket) await openTicket({ raised_by: "customer" });
+    addMessage("user", text, "unsent"); // replaced by the saved copy on the next draw
+    const result = await api("/api/chat", { ticket_id: state.ticket.id, text });
+    if (result.decision) {
+      decision = result.decision;
+      approvalId = result.approval?.id ?? null;
+    }
+  } catch (error) {
+    byId("text").value = text; // so nothing has to be typed twice
+    throw error;
+  }
+}
+
+const THINKING = "Working on it. A reply can take 10 to 30 seconds.";
+
+byId("composer").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const text = byId("text").value.trim();
+  if (!text || busy) return;
+  byId("text").value = "";
+  run(THINKING, () => sendMessage(text));
+});
+byId("text").addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+  event.preventDefault();
+  if (!busy) byId("composer").requestSubmit();
+});
+document.querySelectorAll("[data-preset]").forEach((button) => button.addEventListener("click", () =>
+  run(THINKING, async () => {
+    const ticket = await openTicket({ preset: button.dataset.preset });
+    await sendMessage(ticket.subject);
+  })));
+document.querySelectorAll("[data-raised-by]").forEach((button) => button.addEventListener("click", async () => {
+  await run("Opening a ticket…", () => openTicket({ raised_by: button.dataset.raisedBy }));
+  byId("text").focus();
 }));
-byId("chaos").addEventListener("change", (event) => run(() => api("/api/chaos", { on: event.target.checked })));
-run(async () => {});
+
+// --- Approval pop-up. Closing it, by Escape or "Decide later", decides nothing ---
+
+const dialog = byId("approval");
+
+function openApproval() {
+  const { decision: d, expires_at } = state.approval;
+  byId("approval-title").textContent = `Approve this refund for ${d.order_id}?`;
+  byId("approval-body").replaceChildren(
+    el("p", "amount", rupees(d.amount_paise)),
+    el("p", "", ACTIONS[d.action]),
+    figures(d),
+    el("h3", "", "What happens if you approve"),
+    el("ol", "steps", ...d.steps.map((step) => el("li", "", step))),
+    ...rules(d),
+    el("h3", "", "Expiry"),
+    el("p", "", isExpired(state.approval)
+      ? "This approval has expired. Ask for the refund again in the chat."
+      : `Expires at ${clock(expires_at)}. Changing the request in the chat also cancels it.`));
+  dialog.showModal();
+  byId("approval-title").focus(); // not a button, so a stray Enter decides nothing
+}
+
+async function decide(button, verb, label) {
+  const { id } = state.approval;
+  const idleText = button.textContent;
+  button.textContent = label;
+  await run(label, async () => {
+    try {
+      await api(`/api/approvals/${id}/${verb}`, {});
+    } finally {
+      state.approval = null; // the reply or the error explains it, so refresh() needn't
+      button.textContent = idleText;
+      dialog.close();
+    }
+  });
+}
+
+byId("approve").addEventListener("click", (event) => decide(event.target, "approve", "Approving…"));
+byId("reject").addEventListener("click", (event) => decide(event.target, "reject", "Rejecting…"));
+byId("later").addEventListener("click", () => dialog.close());
+byId("review").addEventListener("click", openApproval);
+dialog.addEventListener("cancel", (event) => { if (busy) event.preventDefault(); });
+setInterval(drawWaiting, 15000); // notices when the approval expires
+
+// --- Demo controls ---
+
+byId("chaos").addEventListener("change", (event) => {
+  const on = event.target.checked;
+  run("Switching Chaos Mode…", () => api("/api/chaos", { on }));
+});
+byId("reset").addEventListener("click", () => run("Resetting…", async () => {
+  await api("/api/reset", {});
+  state.approval = null;
+}));
+
+run("Loading…");
