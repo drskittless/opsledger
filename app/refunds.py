@@ -236,7 +236,7 @@ _NEXT: dict[str, Callable[[Connection, Row], str | None]] = {
 
 
 def _settle(db: Connection, refund: Row, status: str, reason: str | None = None, escalate: bool = False) -> None:
-    """Record the result, the order and the escalation together, so a crash can't separate them."""
+    """Record the result, the order, the escalation and the message together, so a crash can't separate them."""
     with transaction(db):
         if status == "unknown":  # keep the step: it shows where we stopped
             _save(db, refund, status=status, reason=reason)
@@ -253,6 +253,18 @@ def _settle(db: Connection, refund: Row, status: str, reason: str | None = None,
                 " SELECT (SELECT ticket_id FROM approvals WHERE id = ?), ?, ?, ?, ?"
                 " WHERE NOT EXISTS (SELECT 1 FROM escalations WHERE refund_id = ? AND status = 'open')",
                 (refund["approval_id"], refund["order_id"], refund["id"], reason, now(), refund["id"]))
+        # Written by code, so the ticket can't claim more than happened.
+        db.execute("INSERT INTO messages (ticket_id, role, text, created_at)"
+                   " SELECT ticket_id, 'notice', ?, ? FROM approvals WHERE id = ?",
+                   (_RESULT[status].format(order=refund["order_id"], reason=reason), now(), refund["approval_id"]))
+
+
+_RESULT = {
+    "succeeded": "The refund for {order} succeeded with one payment.",
+    "failed": "The refund for {order} failed and nothing was paid. {reason}",
+    "unknown": "The refund for {order} is unknown, not failed: the payment company has not confirmed it. It was "
+               'escalated, and a second refund is blocked until "Check again" settles it.',
+}
 
 
 def _save(db: Connection, refund: Row, **columns) -> None:

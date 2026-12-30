@@ -46,7 +46,9 @@ def test_approving_twice_makes_one_refund_and_says_so_once(visitor):
 
 def test_a_rejected_approval_cannot_be_used(visitor):
     approval = propose(visitor, "ORD-1002")
-    assert visitor.post(f"/api/approvals/{approval}/reject", json={}).json()["status"] == "rejected"
+    for _ in range(2):
+        assert visitor.post(f"/api/approvals/{approval}/reject", json={}).json()["status"] == "rejected"
+    assert len(notices(visitor)) == 1
     assert visitor.post(f"/api/approvals/{approval}/approve", json={}).status_code == 409
     assert refunds_of(visitor, "ORD-1002") == []
 
@@ -77,6 +79,15 @@ def test_opening_the_page_finishes_a_refund_cut_short(visitor):
     db.execute("UPDATE refunds SET status = 'pending', step = 'pay_sent' WHERE order_id = 'ORD-1001'")
     db.close()
     assert [r["status"] for r in refunds_of(visitor, "ORD-1001")] == ["succeeded"]
+
+
+def test_a_crash_right_after_the_result_does_not_lose_the_message(visitor):
+    """The result and its message are saved together, so the refund can't end without the ticket saying so."""
+    approval = propose(visitor, "ORD-1001")
+    db = sandbox.connect(visitor.cookies[main.COOKIE])
+    refunds.approve(db, approval)  # the route never got to run any code after this
+    db.close()
+    assert notices(visitor) == ["The refund for ORD-1001 succeeded with one payment."]
 
 
 def test_the_chaos_preset_opens_a_ticket_and_switches_chaos_on(visitor):

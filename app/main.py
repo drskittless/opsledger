@@ -112,8 +112,7 @@ def get_state(request: Request, response: Response) -> StateOut:
         lock = sandbox.lock(sandbox_id)
         if lock.acquire(blocking=False):
             try:
-                for refund in refunds.recover(db):
-                    _tell(db, refund)
+                refunds.recover(db)
             finally:
                 lock.release()
         return _state(db, was_reset)
@@ -169,38 +168,33 @@ def chat(body: ChatIn, request: Request, db: VisitorDb) -> TurnResult:
 def approve(approval_id: RecordId, request: Request, db: VisitorDb) -> Refund:
     """The only way a refund starts. A second click waits for the first, then gets the same refund."""
     with sandbox.lock(request.cookies[COOKIE]):
-        first_click = _approval_status(db, approval_id) == "open"
+        _approval_status(db, approval_id)
         try:
-            refund = refunds.approve(db, approval_id)
+            return refunds.approve(db, approval_id)
         except ApprovalClosed as error:
             raise HTTPException(409, str(error)) from error
-        if first_click:
-            _tell(db, refund)
-    return refund
 
 
 @app.post("/api/approvals/{approval_id}/reject")
 def reject(approval_id: RecordId, request: Request, db: VisitorDb) -> Approval:
     with sandbox.lock(request.cookies[COOKIE]):
-        _approval_status(db, approval_id)
+        first_click = _approval_status(db, approval_id) == "open"
         try:
             approval = refunds.reject(db, approval_id)
         except ApprovalClosed as error:
             raise HTTPException(409, str(error)) from error
-        _notice(db, approval.ticket_id, f"The refund for {approval.order_id} was rejected. Nothing was changed.")
+        if first_click:
+            _notice(db, approval.ticket_id, f"The refund for {approval.order_id} was rejected. Nothing was changed.")
     return approval
 
 
 @app.post("/api/refunds/{refund_id}/check")
 def check_again(refund_id: RecordId, request: Request, db: VisitorDb) -> Refund:
     with sandbox.lock(request.cookies[COOKIE]):
-        row = db.execute("SELECT status FROM refunds WHERE id = ?", (refund_id,)).fetchone()
-        if row is None:
-            raise HTTPException(404, "There is no such refund.")
-        refund = refunds.check_again(db, refund_id)
-        if row["status"] == "unknown":
-            _tell(db, refund)
-    return refund
+        try:
+            return refunds.check_again(db, refund_id)
+        except LookupError as error:
+            raise HTTPException(404, "There is no such refund.") from error
 
 
 def _start_chat(session: str, address: str) -> None:
@@ -227,20 +221,6 @@ def _approval_status(db: sqlite3.Connection, approval_id: int) -> str:
     if row is None:
         raise HTTPException(404, "There is no such approval.")
     return row["status"]
-
-
-def _tell(db: sqlite3.Connection, refund: Refund) -> None:
-    """Say in the ticket how a refund ended. Written by code, so it can't claim more than happened."""
-    text = {
-        "succeeded": f"The refund for {refund.order_id} succeeded with one payment.",
-        "failed": f"The refund for {refund.order_id} failed and nothing was paid. {refund.reason or ''}",
-        "unknown": f"The refund for {refund.order_id} is unknown, not failed: the payment company has not "
-                   "confirmed it. It was escalated, and a second refund is blocked until \"Check again\" settles it.",
-        "pending": f"The refund for {refund.order_id} is still in progress.",
-    }[refund.status]
-    ticket = db.execute("SELECT ticket_id FROM approvals WHERE id = ?", (refund.approval_id,)).fetchone()
-    if ticket:
-        _notice(db, ticket["ticket_id"], text.strip())
 
 
 def _notice(db: sqlite3.Connection, ticket_id: int, text: str) -> None:
