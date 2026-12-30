@@ -1,26 +1,30 @@
 # Progress
 
-**Now:** Gate 1 is built and tested locally. It needs the author's keys and Render account to finish.
+**Now:** every Gate 1 pass check has been run and passed. Waiting for the author's approval to start Gate 2.
+
+- Live: https://opsledger-8toq.onrender.com
+- Repo: https://github.com/drskittless/opsledger
 
 ## Done
-- Plan approved on 30 Dec 2026.
-- Wave 0: all pass checks run and passed. Public repo: https://github.com/drskittless/opsledger
+- Plan approved on 30 Dec 2026. Wave 0 passed.
 - 1.1 Interfaces frozen: `app/schema.sql`, `app/models.py`, typed stubs, SPEC section 9.
 - 1.2 Skeleton app with visitor sandboxes, Reset, the Chaos switch and 3 sample orders.
-- `render.yaml` written. Its build and start commands work from a clean clone of the public repo.
-- `app/llm.py` written with a two-step tool check. **Not yet run against either provider.**
+- 1.3 and 1.4 Keys created, Render connected.
+- 1.5 One OpenAI-style client handles multi-step tool calls on both providers, and a conversation can move between them in either direction.
 
 ## Gate 1 checks
-| Check | State |
+| Check | Result |
 |---|---|
-| Public URL opens with no login and shows seeded orders | Waiting for Render |
-| Two browsers get separate data, Reset gives a fresh copy | Passes locally, not yet on the public URL |
-| One live Gemini and one live Groq tool call | Waiting for keys |
-| `uv run pytest` passes, no secret in git history | Passes (29 tests) |
+| Public URL opens with no login and shows seeded orders | Pass |
+| Two browsers get separate data, Reset gives a fresh copy | Pass, on the public URL |
+| One live Gemini and one live Groq tool call | Pass, from the author's machine (`uv run python -m app.llm`) |
+| `uv run pytest` passes, no secret in git history | Pass, 35 tests |
 
 ## Known problems
-- Gemini's free limits come from developer reports. The author is asked to read the real ones in AI Studio.
-- Gemini is reported to reject a second tool call unless the first reply is sent back with its `extra_content` field. `app/llm.py` does this, untested until the keys exist.
+- Render did not deploy the push that followed setup within 5 minutes. The live site runs the commit before it. The author needs to check Auto-Deploy in Render.
+- Gemini's free limits are still unconfirmed. The author is asked to read them in AI Studio.
+- For task 2.6: Groq writes order IDs with a non-breaking hyphen (U+2011) and uses other special spaces. Normalise these before checking citations, or correct replies will fail.
+- For task 2.6: Gemini took 2 to 6 seconds per call, so a multi-step reply needs a visible "working" state (2.7).
 
 ## Next step
-Author: PLAN task 1.3. Then Main: 1.4 and 1.5, the live checks, and stop for Gate 1 approval.
+After approval: Gate 2, wave A (PLAN tasks 2.1 to 2.4, in parallel).
