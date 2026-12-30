@@ -7,6 +7,7 @@
 - Wave 0: all pass checks run and passed. Public repo: https://github.com/drskittless/opsledger
 - 1.1 Interfaces frozen: `app/schema.sql`, `app/models.py`, typed stubs, SPEC section 9.
 - 1.2 Skeleton app with visitor sandboxes, Reset, the Chaos switch and 3 sample orders.
+- `render.yaml` written. Its build and start commands work from a clean clone of the public repo.
 - `app/llm.py` written with a two-step tool check. **Not yet run against either provider.**
 
 ## Gate 1 checks
