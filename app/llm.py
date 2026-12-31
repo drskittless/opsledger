@@ -27,7 +27,7 @@ BUSY_WAIT_SECONDS = 1.5  # Gemini's free tier often answers 503 for a moment
 
 # How long to leave a failed provider alone. Longer than one timeout, so a message tries each once.
 REST_SECONDS = 60
-QUOTA_REST_SECONDS = 300
+QUOTA_REST_SECONDS = 75  # clears a per-minute limit. If the day's quota is gone, each retry fails fast
 clock = time.monotonic  # tests replace this
 _resting_until: dict[Provider, float] = {}
 
