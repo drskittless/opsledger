@@ -1,6 +1,6 @@
 # Progress
 
-**Now:** Gate 3 is complete: its checks pass on the live URL (commit `d015ccb`) and the author's post-mortem is in the README. Approved on 31 Dec 2026. Gate 4 tasks 4.1 to 4.4 are done. Left: a manual deploy, a check on the live URL, and the submission. If the new version goes wrong, go back to `d015ccb`. Submission closes at 12:00 PM IST on 31 Dec 2026. Gate 2 was approved on 31 Dec 2026.
+**Now:** Gate 3 is complete: its checks pass on the live URL (commit `d015ccb`) and the author's post-mortem is in the README. Approved on 31 Dec 2026. Gate 4 tasks 4.1 to 4.4 are done, deployed as `2722876` and checked on the live URL. Left: the submission. If that version goes wrong, go back to `d015ccb`. Submission closes at 12:00 PM IST on 31 Dec 2026. Gate 2 was approved on 31 Dec 2026.
 
 - Live: https://opsledger-8toq.onrender.com
 - Repo: https://github.com/drskittless/opsledger
@@ -22,10 +22,12 @@
 | Check | Result |
 |---|---|
 | A scripted reply with a wrong number or false citation is blocked, then abstains | Pass |
-| The trace shows section scores, tool JSON, retries and time per step | Pass locally with scripted replies. Not yet on the live URL |
+| The trace shows section scores, tool JSON, retries and time per step | Pass, on the live URL with Gemini replies |
+| Live URL again on `2722876`: ORD-5030, ORD-5040, conflicting policies, 3 injection orders, a question outside the documents | Pass: one refund each for ORD-5030 (3 attempts) and ORD-5040, no refund for the injection orders, no console errors |
 | README has final pass rates, latency, tokens and cost | Pass: 14 of 15, then 15 of 15 after one fix |
 | `uv run pytest` | Pass, 708 tests, plus 7 known limits marked as expected failures |
-| Both links open without a login, and the form is submitted | Not yet |
+| Both links open without a login | Pass |
+| The form is submitted | Not yet |
 
 ## Gate 3 checks
 | Check | Result |
@@ -67,7 +69,8 @@ Found by trying it live, and fixed:
 ## Known problems
 - Render ignores pushes although Auto-Deploy is on (3 pushes tested). Manual deploys work. Likely cause, not confirmed: Render was given the public repo address without access through its GitHub app. After each push, compare `commit` in `/healthz` with `git log`.
 - Gemini often answers 503 for a moment, and replies took 4 to 9 seconds on the live URL and up to 26 locally. If it stays down, the next message goes to Groq.
+- A browser that opened the site before a deploy can keep showing the old page until a hard refresh (Ctrl+F5), because the page sends no `Cache-Control` header. First-time visitors are not affected.
 - Groq's 8K tokens a minute allow about one refund conversation a minute.
 
 ## Next step
-Deploy by hand, check the live URL, then submit (PLAN task 4.6). The author walks through the code before the interview (4.5).
+Submit the form (PLAN task 4.6). The author walks through the code before the interview (4.5).
