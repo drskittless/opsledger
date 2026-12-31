@@ -1,6 +1,6 @@
 # Progress
 
-**Now:** All building is done. An outside review on 31 Dec 2026 raised six points, all worked on (table below), and `4e2ac8d` with those changes passed its checks on the live URL. Left: a deploy of the newest commit, which shortens the pause after a rate limit and restyles the page (checked locally at 375, 820 and 1280 px with scripted replies, not yet on the live URL), and the submission. If a deploy goes wrong, go back to `4e2ac8d`. Submission closes at 12:00 PM IST on 31 Dec 2026.
+**Now:** All building is done. The live URL runs `5573ee3`, the final build, with the restyled page and the review fixes below. It passed on Gemini: ORD-5040, ORD-5030, conflicting policies, ORD-6002, and the ORD-1002 to ORD-1003 switch with a double click. Commits after it change only documents, so no further deploy is needed. Left: the submission. If a new deploy ever goes wrong, go back to `5573ee3`. Submission closes at 12:00 PM IST on 31 Dec 2026.
 
 - Live: https://opsledger-8toq.onrender.com
 - Repo: https://github.com/drskittless/opsledger

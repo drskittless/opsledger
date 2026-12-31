@@ -139,7 +139,7 @@ Two expected failures remain: an unusual phrase can falsely say a refund was pai
 
 ### Deployment
 
-Render missed three automatic deploys during development; manual deploys worked, though I didn’t confirm the cause. I checked `/healthz` after deployment; the final app build reported commit `2722876`.
+Render missed three automatic deploys during development; manual deploys worked, though I didn’t confirm the cause. I checked `/healthz` after deployment; the final app build reported commit `5573ee3`.
 
 ## Decisions and trade-offs
 
