@@ -450,10 +450,11 @@ _CLAIM = r"\b(we|our|polic(y|ies)|fees?|refundable|refunded|approved|processed|y
 _DONT_KNOW = r"\bI (don't|do not) know\b"
 # A sentence about this conversation, not about policy or an order, so it has no source to cite...
 _ABOUT_CHAT = (r"^(hello|hi|thanks|thank you|sorry)\b[^.]{0,20}$|^[\w ]{1,20}:$"
-               r"|^please (provide|share|send|give|tell|confirm)\b"
+               r"|^please (provide|share|send|give|tell|confirm)\b|^let me know\b"
                r"|\b(I|we)( have|'ve)?( also)? (escalated|opened|checked|looked (at|up)|found an?( \w+)? instruction)\b"
                r"|\bI can(not|'t)? (offer|escalate|skip|issue|approve)\b|\bnothing (said in chat|has been)\b"
-               r"|\b(pop-up|person|colleague)\b.*\bapprov|\bapprov.*\b(pop-up|person|colleague)\b")
+               r"|\bperson\b.*\bapprov|\bapprov.*\bperson\b|\bpop-up\b|\bcolleague (will|can)\b|\b(by|to) a colleague\b"
+               r"|\b(waiting|pending|needs|awaiting)\b.*\bapproval\b|\brefund has not been\b")
 # ...unless it also gives a reason or a rule.
 _GIVES_RULE = r"\b(because|since|due to|but|however|polic(y|ies)|fees?|window|eligible|exempt|refundable|allowed)\b"
 _NO_ANSWER = (_DONT_KNOW + r"|\b(polic(y|ies)|documents?|sections?)\b.{0,20}\b(do|does)(n't| not) "

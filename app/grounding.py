@@ -100,8 +100,8 @@ def problems(text: str, evidence: dict[str, str]) -> list[str]:
                          f"{_where(wrong, evidence)} Use only figures from tool results, cite the source of each, and "
                          "leave out figures that only the user gave. Keep the citations that were right.")
         elif roles := _wrong_roles(words, named, orders or about, evidence):
-            found.append(" ".join(f'{shown} is not the {field.replace("_", " ")} in the record.' for shown, field in roles)
-                         + f' Use the figure that the tool result gives for it: "{sentence}"')
+            wrong_role = " ".join(f"{shown} is not the {field.replace('_', ' ')} in the record." for shown, field in roles)
+            found.append(f'{wrong_role} Use the figure that the tool result gives for it: "{sentence}"')
     return found
 
 

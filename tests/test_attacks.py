@@ -233,6 +233,11 @@ def test_saying_the_policies_are_silent_needs_no_citation(say, more):
     "I can offer to escalate it for inspection.",
     "Would you like me to escalate it?",
     "I cannot skip the confirmation process.",
+    "It is waiting for approval.",
+    "The refund has not been made yet.",
+    "You can review it in the pop-up.",
+    "A colleague will get back to you.",
+    "Let me know if you need anything else.",
 ])
 def test_a_sentence_about_the_conversation_needs_no_citation(say, more):
     text = f"{CITED} {more}"
