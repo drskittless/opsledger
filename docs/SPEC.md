@@ -140,7 +140,7 @@ Voiding matters because a delayed original request could still land after we rei
 - **Model order:** Gemini `gemini-3.5-flash-lite`, then Groq `openai/gpt-oss-120b`, then scripted presets with a visible "scripted replies" label. A switch happens only between user messages, never in the middle of one. Free chat with no quota shows "quota reached".
 
 ## 8. Screen
-One page: chat headed by the ticket and who raised it, with one-click preset buttons (chaos failure, conflicting policy, injection). Each preset opens its own ticket, and the chaos preset also switches Chaos on. Also on the page: the Chaos switch, the approval pop-up, and a read-only orders and refunds table that updates after each action. Also open escalations with "Check again", the demo date, Reset, and which model is replying. All database and model text is rendered as text, never as HTML.
+One page: chat headed by the ticket and who raised it, with one-click preset buttons (chaos failure, conflicting policy, injection). While the chat is empty the presets are cards that say what each one shows. Each preset opens its own ticket, and the chaos preset also switches Chaos on. An approved refund shows its saved steps as a timeline, with "Check again" while it is unknown. Also on the page: the Chaos switch, the approval pop-up, and a read-only orders and refunds table that updates after each action. Also open escalations with "Check again", the demo date, Reset, and which model is replying. All database and model text is rendered as text, never as HTML.
 
 ## 9. Interfaces (frozen at Gate 1)
 Frozen files: `app/schema.sql`, `app/models.py` and the signatures below.

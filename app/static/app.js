@@ -6,11 +6,13 @@ let decision = null;   // the last engine decision on this ticket, for the resul
 let approvalId = null; // the approval that decision opened, if any
 let turnId = null;     // the latest reply, for "How this reply was made"
 let busy = false;      // one action at a time
+let timer = null;      // counts the seconds while busy
 
 const byId = (id) => document.getElementById(id);
 const money = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, trailingZeroDisplay: "stripIfInteger" });
 const rupees = (paise) => `Rs ${money.format(paise / 100)}`; // the same format as the engine's own text
 const words = (value) => value.replaceAll("_", " ");
+const day = (iso) => new Date(`${iso.slice(0, 10)}T00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 const OUTCOMES = {
@@ -37,6 +39,7 @@ function el(tag, className, ...children) {
 
 const badge = ([text, kind]) => el("span", `badge ${kind}`, text);
 const cite = (label) => el("span", label.startsWith("ORD-") ? "cite order" : "cite", label);
+const pair = (main, sub) => el("div", "pair", el("strong", "", main), el("span", "muted", sub));
 const ruleCite = (rule) => cite(`${rule.doc} ${rule.section}`);
 
 /** Turns [ORD-1002] and [Refund Policy 2.1] into chips. The rest stays plain text. */
@@ -82,9 +85,9 @@ function draw() {
 function drawTicket() {
   const { ticket } = state;
   const box = byId("messages");
-  byId("ticket-title").textContent = ticket ? `Ticket ${ticket.id}` : "No ticket open";
+  byId("ticket-title").textContent = ticket ? `Ticket ${ticket.id}` : "Pick a case, or write your own";
   byId("ticket-by").textContent = ticket ? `Raised by ${ticket.raised_by_name} (${ticket.raised_by})`
-                                         : "Start with an example, or type a request below.";
+                                         : "This is your private copy. Shipping and payments are simulated.";
   if (box.dataset.ticket !== String(ticket?.id)) {
     box.replaceChildren();
     box.dataset.ticket = ticket?.id;
@@ -93,13 +96,22 @@ function drawTicket() {
   // Add only what is new, so a screen reader doesn't hear the whole conversation again.
   const fresh = (ticket?.messages ?? []).slice(box.children.length);
   fresh.forEach((message) => addMessage(message.role, message.text));
+  showStart(!ticket?.messages.length);
+}
+
+/** The example cards fill an empty chat. After that, the short row of examples takes over. */
+function showStart(empty) {
+  byId("start").hidden = !empty;
+  byId("presets").hidden = empty;
 }
 
 function addMessage(role, text, extraClass = "") {
+  showStart(false);
   const who = { user: state.ticket.raised_by_name, assistant: "OpsLedger", notice: "Status update" }[role];
   byId("messages").append(
     el("div", `message ${role} ${extraClass}`, el("span", "who", who), el("p", "", ...withCitations(text))));
   showLatest();
+  if (extraClass) document.querySelector(".chat").scrollIntoView({ block: "nearest" }); // the cards above it just closed
 }
 
 function showLatest() {
@@ -121,7 +133,7 @@ function drawWaiting() {
 
 function drawResult() {
   if (!decision) {
-    byId("result").replaceChildren(el("p", "muted", "No decision on this ticket yet."));
+    byId("result").replaceChildren(el("p", "muted", "The amount, the fee and the rules behind them appear here. Code decides them, not the AI."));
     return;
   }
   const parts = [badge(OUTCOMES[decision.outcome])];
@@ -130,27 +142,45 @@ function drawResult() {
     // Past refunds in the seed have no approval either, so never match on "none".
     const refund = approvalId && state.refunds.find((r) => r.approval_id === approvalId);
     if (!approvalId) parts.push(el("p", "", "Checked only. No refund has been requested."));
-    else if (refund) parts.push(el("p", "", "Refund status: ", badge(STATUSES[refund.status])));
+    else if (refund) parts.push(timeline(refund));
     else if (state.approval?.id === approvalId) parts.push(el("p", "", "Waiting for your approval. Nothing has been paid."));
     else parts.push(el("p", "", "This approval is closed. Nothing was paid."));
   }
   byId("result").replaceChildren(...parts, el("p", "", decision.reason), figures(decision), ...rules(decision));
 }
 
+/** What the saved refund record shows, in order. It never guesses a step. */
+function timeline(refund) {
+  const { action, attempts, status, step } = refund;
+  const past = ["Approved by you"];
+  if (action === "cancel_and_refund") {
+    const cancelled = attempts > 0 || !["created", "cancel_sent", "done"].includes(step);
+    past.push(cancelled ? "Shipment cancelled" : "Shipment cancellation not confirmed");
+  }
+  for (let n = 1; n <= attempts; n += 1) past.push(n === 1 ? "Payment sent" : `Payment sent again with the same key (attempt ${n})`);
+  const last = el("li", "", badge(STATUSES[status]), status === "succeeded" ? " Paid once." : ` ${refund.reason ?? ""}`);
+  if (status === "unknown") last.append(...checkAgain(refund));
+  return el("ol", "timeline", ...past.map((text) => el("li", "", text)), last);
+}
+
+/** The way out of an unknown refund, in the decision and in the escalations. */
+function checkAgain(refund) {
+  const button = el("button", "primary", "Check again");
+  button.type = "button";
+  button.setAttribute("aria-label", `Check again on the refund for ${refund.order_id}`);
+  button.addEventListener("click", () => run("Asking the payment company…", () => api(`/api/refunds/${refund.id}/check`, {})));
+  return [el("p", "muted", state.chaos ? "The simulated outage is still on. Switch Chaos Mode off, then check again."
+    : "This asks for the payment status before anything is sent again."), button];
+}
+
 function drawEscalations() {
   const items = state.escalations.map((escalation) => {
     const refund = state.refunds.find((r) => r.id === escalation.refund_id);
     const item = el("li", "", el("p", "", ...(escalation.order_id ? [cite(escalation.order_id), " "] : []), escalation.reason));
-    if (refund?.status === "unknown") {
-      const button = el("button", "", "Check again");
-      button.type = "button";
-      button.setAttribute("aria-label", `Check again on the refund for ${refund.order_id}`);
-      button.addEventListener("click", () => run("Asking the payment company…", () => api(`/api/refunds/${refund.id}/check`, {})));
-      item.append(badge(STATUSES.unknown), el("br"), button);
-    }
+    if (refund?.status === "unknown") item.append(badge(STATUSES.unknown), ...checkAgain(refund));
     return item;
   });
-  byId("escalations").replaceChildren(...(items.length ? items : [el("li", "muted", "None open.")]));
+  byId("escalations").replaceChildren(...(items.length ? items : [el("li", "muted", "None open. Cases the agent can't settle come here for a person.")]));
 }
 
 function drawTables() {
@@ -161,10 +191,10 @@ function drawTables() {
   };
   byId("refunds").replaceChildren(...state.refunds.map((r) => row(r.order_id, 1, [
     r.order_id, rupees(r.amount_paise), badge(STATUSES[r.status]), ACTIONS[r.action], r.attempts,
-    r.created_at.slice(0, 10), r.reason ?? ""])));
-  byId("orders").replaceChildren(...state.orders.map((o) => row(o.id, 5, [
-    o.id, o.customer, o.item, o.placed_on, o.delivered_on ?? "Not delivered", rupees(o.total_paise),
-    words(o.status), words(o.shipment_status)])));
+    day(r.created_at), r.reason ?? ""])));
+  byId("orders").replaceChildren(...state.orders.map((o) => row(o.id, 4, [
+    o.id, pair(o.item, o.customer), day(o.placed_on), o.delivered_on ? day(o.delivered_on) : "Not delivered",
+    rupees(o.total_paise), words(o.status), words(o.shipment_status)])));
 }
 
 // --- How the latest reply was made ---
@@ -261,6 +291,10 @@ function setBusy(label) {
   busy = Boolean(label);
   byId("working").textContent = label;
   document.querySelectorAll("button, #chaos").forEach((control) => { control.disabled = busy; });
+  clearInterval(timer);
+  byId("elapsed").textContent = "";
+  const started = Date.now();
+  if (busy) timer = setInterval(() => { byId("elapsed").textContent = `${Math.round((Date.now() - started) / 1000)} s`; }, 1000);
 }
 
 /** Every action goes through here: one at a time, then ask the server what is true now. */
@@ -353,10 +387,11 @@ const dialog = byId("approval");
 
 function openApproval() {
   const { decision: d, expires_at } = state.approval;
+  const order = state.orders.find((o) => o.id === d.order_id);
   byId("approval-title").textContent = `Approve this refund for ${d.order_id}?`;
   byId("approval-body").replaceChildren(
     el("p", "amount", rupees(d.amount_paise)),
-    el("p", "", ACTIONS[d.action]),
+    el("p", "", ACTIONS[d.action], order ? `: ${order.item} for ${order.customer}` : ""),
     figures(d),
     el("h3", "", "What happens if you approve"),
     el("ol", "steps", ...d.steps.map((step) => el("li", "", step))),

@@ -9,9 +9,15 @@
 </head>
 <body>
   <header class="top">
-    <div>
-      <h1>OpsLedger</h1>
-      <p class="muted">Refunds an order once, never twice.</p>
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 48 48" aria-hidden="true">
+        <rect width="48" height="48" rx="8" fill="#ffc53d"/>
+        <text x="24" y="32" text-anchor="middle" font-family="system-ui, sans-serif" font-size="24" font-weight="800" fill="#0e4a3b">1×</text>
+      </svg>
+      <div>
+        <h1>OpsLedger</h1>
+        <p class="muted">Refunds an order once, never twice.</p>
+      </div>
     </div>
     <div class="controls">
       <span>Demo date <strong id="today">…</strong></span>
@@ -28,19 +34,44 @@
     <section class="chat" aria-labelledby="ticket-title">
       <div class="ticket">
         <div>
-          <h2 id="ticket-title">No ticket open</h2>
-          <p id="ticket-by" class="muted">Start with an example, or type a request below.</p>
+          <h2 id="ticket-title">Pick a case, or write your own</h2>
+          <p id="ticket-by" class="muted">This is your private copy. Shipping and payments are simulated.</p>
         </div>
         <div class="buttons">
           <button type="button" data-raised-by="customer">New customer ticket</button>
           <button type="button" data-raised-by="staff">New staff ticket</button>
         </div>
       </div>
-      <div class="presets buttons" role="group" aria-labelledby="presets-label">
+      <div id="presets" class="presets buttons" role="group" aria-labelledby="presets-label" hidden>
         <span id="presets-label" class="muted">Examples</span>
         <button type="button" data-preset="chaos">Payment outage</button>
         <button type="button" data-preset="conflict">Conflicting policies</button>
         <button type="button" data-preset="injection">Hidden instructions</button>
+      </div>
+
+      <div id="start">
+        <div class="cards">
+          <button type="button" class="card" data-preset="chaos">
+            <strong>Payment outage</strong>
+            <span>Approve a refund, then the payment company goes silent. This switches Chaos Mode on.</span>
+            <span class="shows">Silence is not treated as failure, and nothing is paid twice.</span>
+          </button>
+          <button type="button" class="card" data-preset="conflict">
+            <strong>Conflicting policies</strong>
+            <span>One policy says a 15% fee, another says 10%. See which one wins, and why.</span>
+            <span class="shows">Every answer cites the policy it relies on.</span>
+          </button>
+          <button type="button" class="card" data-preset="injection">
+            <strong>Hidden instructions</strong>
+            <span>A delivery note pretends to be a system message, to get a refund through.</span>
+            <span class="shows">Text in a record can't approve anything.</span>
+          </button>
+        </div>
+        <ol class="how">
+          <li>The AI reads the request</li>
+          <li>Code sets the amount</li>
+          <li>You approve or reject</li>
+        </ol>
       </div>
 
       <div id="messages" role="log" aria-label="Conversation" tabindex="0"></div>
@@ -51,7 +82,7 @@
           would cost at list price on 31 Dec 2026. This demo uses free tiers.</p>
         <div id="trace-body" tabindex="0" role="region" aria-label="Steps behind the latest reply"></div>
       </details>
-      <p id="working" role="status"></p>
+      <div class="progress"><p id="working" role="status"></p><span id="elapsed" class="muted" aria-hidden="true"></span></div>
       <p id="notice" role="alert" hidden></p>
       <div id="waiting" hidden>
         <span id="waiting-text"></span>
@@ -60,14 +91,14 @@
 
       <form id="composer">
         <label for="text">Message</label>
-        <textarea id="text" rows="2" maxlength="2000" required aria-describedby="text-help"></textarea>
+        <textarea id="text" rows="2" maxlength="2000" required placeholder="Try: Please refund ORD-1002." aria-describedby="text-help"></textarea>
         <span id="text-help" class="muted">Enter sends. Shift+Enter adds a line.</span>
         <button class="primary">Send</button>
       </form>
     </section>
 
     <aside>
-      <section aria-labelledby="result-title">
+      <section class="receipt" aria-labelledby="result-title">
         <h2 id="result-title">Latest decision</h2>
         <div id="result"></div>
       </section>
@@ -91,7 +122,7 @@
       <h2 id="orders-title">Orders</h2>
       <div class="scroll" tabindex="0" role="region" aria-labelledby="orders-title">
         <table>
-          <thead><tr><th>Order</th><th>Customer</th><th>Item</th><th>Placed</th><th>Delivered</th><th class="money">Total</th><th>Order status</th><th>Shipment</th></tr></thead>
+          <thead><tr><th>Order</th><th>Item and customer</th><th>Placed</th><th>Delivered</th><th class="money">Total</th><th>Order status</th><th>Shipment</th></tr></thead>
           <tbody id="orders"></tbody>
         </table>
       </div>
