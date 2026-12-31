@@ -59,6 +59,9 @@ _LABELS = {"order_total": r"\btotal(s|ling)?\b|\bplaced\b|\border (for|of)\b|\bO
                           r"|\b(worth|value|costs?|bought|price)\b|\d order\b",
            "fee": r"\bfees?\b|\bpays\b|\bdeduct"}
 _OTHER_RATE = r"\b(not|no|instead|standard|general|usual|overrid\w+|replac\w+|beats?|wins?|before|newer)\b|n't"
+# The day this request was made on, not a day that a rule mentions.
+_DAY = (r"\b(?:because|since) day (\d+) after delivery"
+        r"|\b(?:made|requested|came) (?:on day )?(\d+) (?:days )?after delivery")
 _NO_REFUND = r"\b(not|cannot|no|denied|declined|escalated|already|requested)\b|n't"
 
 
@@ -147,6 +150,10 @@ def _unlabelled(words: str, named: set[str], about: set[str],
     rates = {figure: shown for figure, shown in figures.items() if figure[0] == "percent"}
     if named and real["fee"] and not rates.keys() & real["fee"].keys() and not re.search(_OTHER_RATE, words, re.I):
         wrong += [(shown, "fee") for shown in rates.values()]
+    day = set(re.findall(r"\bDay (\d+) after delivery", record))
+    said = {"".join(found) for found in re.findall(_DAY, words, re.IGNORECASE)}
+    if day and said - day:
+        wrong += [(f"Day {number}", "day after delivery") for number in said - day]
     return wrong
 
 

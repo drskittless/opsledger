@@ -92,6 +92,8 @@ def test_an_unsupported_figure_is_a_problem(text):
     f"The order total for ORD-1002 is Rs 6,800 {A}.",
     f"The fee on ORD-1003 is 15% {FEE}.",                          # the general rule, which the addendum replaced
     f"ORD-1003 has a restocking fee of 15% {FEE}.",
+    f"The fee applies because day 14 after delivery is past the limit {FEE} {A}.",   # it is day 21
+    f"The request was made 14 days after delivery {FEE} {A}.",
     f"ORD-1002 gets Rs 7,200 and ORD-1003 gets Rs 6,800 {A} {B}.",  # the wrong way round
 ])
 def test_a_real_figure_in_the_wrong_role_is_a_problem(text):
@@ -113,6 +115,8 @@ def test_a_refund_amount_is_not_stated_for_an_order_that_gets_none():
     f"Rs 6,800 goes back for ORD-1002 and Rs 7,200 for ORD-1003 {A} {B}.",
     f"The refund for the order of Rs 8,000 is Rs 6,800 {A}.",
     f"The item cost Rs 8,000 {A}.",
+    f"The fee applies because day 21 after delivery is more than 14 days after delivery {FEE} {A}.",
+    f"It was requested more than 14 days after delivery {FEE} {A}.",
     f"The Rs 8,000 order was delivered on time {A}.",
     f"A deduction of Rs 1,200 applies {A}.",
 ])
@@ -275,8 +279,7 @@ def test_a_changed_figure_in_a_real_reply_is_caught(replays, kind):
     missed = [(name, bad) for name, bad, evidence in changed if not problems(bad, evidence)]
     print(f"{kind}: {len(changed) - len(missed)} of {len(changed)} caught")
     assert len(changed) >= 15
-    # "Day 11 after delivery" became "day 14", which the fee policy cited beside it does mention: the gap below.
-    assert all(kind == "days" and re.search(rf"day 14 .*{re.escape(FEE)}", bad) for _, bad in missed), missed
+    assert missed == []
 
 
 def test_another_orders_amounts_in_a_real_reply_are_caught(replays):
