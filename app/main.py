@@ -63,8 +63,8 @@ async def check_request(request: Request, call_next) -> Response:
     response = await call_next(request)
     response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'"
     response.headers["X-Content-Type-Options"] = "nosniff"
-    if request.url.path.startswith("/api/"):
-        response.headers["Cache-Control"] = "no-store"
+    # "no-cache" still lets a browser keep the page, but it must ask first, so a new deploy shows at once.
+    response.headers["Cache-Control"] = "no-store" if request.url.path.startswith("/api/") else "no-cache"
     return response
 
 
@@ -157,7 +157,7 @@ def chat(body: ChatIn, request: Request, db: VisitorDb) -> TurnResult:
             "SELECT 1 FROM tickets WHERE id = ?", (body.ticket_id,)).fetchone():
         raise HTTPException(404, "There is no such ticket.")
     session = request.cookies[COOKIE]
-    _start_chat(session, request.client.host if request.client else "unknown")
+    _start_chat(session, _address(request))
     try:
         return agent.run_turn(db, body.ticket_id, body.text)
     finally:
@@ -203,6 +203,12 @@ def get_trace(turn_id: str, db: VisitorDb) -> trace.Trace:
     if found is None:
         raise HTTPException(404, "There is no such reply.")
     return found
+
+
+def _address(request: Request) -> str:
+    """The visitor's address. Cloudflare, in front of Render, sets this header and refuses a request that brings
+    its own. X-Forwarded-For is only the fallback for other hosts, because there a visitor can forge it."""
+    return request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "unknown")
 
 
 def _start_chat(session: str, address: str) -> None:
