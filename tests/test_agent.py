@@ -242,6 +242,19 @@ def test_a_retrieved_section_named_without_brackets_becomes_a_citation(say):
     assert result.text == "ORD-1003 pays 10% [Addendum 2026-11 1.1]. That replaces [Restocking Fees 2.1]."
 
 
+@pytest.mark.parametrize("order_id, given, shown", [
+    ("ORD-1006", "A 10% restocking fee of Rs 600 applies [ORD-1006]. It is open [ORD-1006].",
+     "A 10% restocking fee of Rs 600 applies [ORD-1006] [Addendum 2026-11 1.1]. It is open [ORD-1006]."),
+    ("ORD-1002", "The fee is 15% [ORD-1002].", "The fee is 15% [ORD-1002] [Restocking Fees 2.1]."),
+    ("ORD-1002", "The fee is 15% [Restocking Fees 2.1] [ORD-1002].", None),  # already cited
+    ("ORD-1002", "Rs 6,800 is waiting for approval [ORD-1002].", None),      # no fee mentioned
+    ("ORD-1001", "No restocking fee applies [ORD-1001].", None),             # no fee due
+])
+def test_the_rule_that_set_the_fee_is_cited_beside_it(say, order_id, given, shown):
+    """Live eval case multi-defect-claim: the model gave the 10% fee and cited only the order."""
+    assert say(f"Refund {order_id}", [on("propose_refund", order_id)], given).text == (shown or given)
+
+
 def test_a_section_never_retrieved_gets_no_brackets():
     assert agent._with_brackets("See Cancellations 2.1.", {"[Refund Policy 2.1]"}) == "See Cancellations 2.1."
 

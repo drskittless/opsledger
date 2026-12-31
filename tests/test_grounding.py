@@ -177,10 +177,10 @@ def test_a_rule_that_did_not_set_the_fee_does_not_support_it():
 
 # --- Real replies -------------------------------------------------------------
 
-# A case with a rejected reply is left out: its calls and replies no longer line up one to one.
+# A case with a rejected reply, or cut off by a quota error, is left out: its calls and replies don't line up.
 SAVED = [(path.name[:16], case) for path in sorted(Path(run.RESULTS).glob("*live*.json"))
          for case in json.loads(path.read_text(encoding="utf-8"))["cases"]
-         if not case.get("rejected_replies")]
+         if not case.get("rejected_replies") and case["result"] != "error"]
 
 
 def new_ticket():

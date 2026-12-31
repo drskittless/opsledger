@@ -123,7 +123,7 @@ class _Turn:
                     messages.append(result)
                 continue
 
-            text = _with_brackets(_plain(reply.text), self.retrieved)
+            text = self._with_fee_rule(_with_brackets(_plain(reply.text), self.retrieved))
             if len(text) > MAX_REPLY:
                 problems = ["The reply is too long. Use a few short sentences."]
             else:
@@ -329,6 +329,17 @@ class _Turn:
                     problems.append(f'The records do not show that this happened: "{sentence}"')
                     break
         return problems
+
+    def _with_fee_rule(self, text: str) -> str:
+        """Models often cite only the order for its fee. The engine knows which rule set it, so add that citation."""
+        if not self.decision or not self.decision.fee_percent:
+            return text
+        [rule] = [ref.citation for ref in self.decision.winning if "percent" in rules.RULES[ref.rule_id].values]
+        if rule in text:
+            return text
+        rate, order = f"{self.decision.fee_percent}%", re.escape(f"[{self.decision.order_id}]")
+        return re.sub(rf"((?:{rate} (?:restocking )?fee|\bfee (?:is|of) {rate})[^.\n]*?{order})", rf"\1 {rule}", text,
+                      count=1)
 
     def _missing_rule(self, text: str) -> list[str]:
         """A refusal is a policy claim, so it must cite the rule behind it. The order record alone isn't enough."""
