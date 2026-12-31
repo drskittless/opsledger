@@ -112,19 +112,29 @@ def test_a_refund_amount_is_not_stated_for_an_order_that_gets_none():
     f"ORD-1002 and ORD-1003 get Rs 6,800 and Rs 7,200 {A} {B}.",
     f"Rs 6,800 goes back for ORD-1002 and Rs 7,200 for ORD-1003 {A} {B}.",
     f"The refund for the order of Rs 8,000 is Rs 6,800 {A}.",
+    f"The item cost Rs 8,000 {A}.",
+    f"The Rs 8,000 order was delivered on time {A}.",
+    f"A deduction of Rs 1,200 applies {A}.",
 ])
 def test_a_figure_in_its_own_role_passes(text):
     assert problems(text, EVIDENCE) == []
 
 
-@pytest.mark.xfail(strict=True, reason="A role is read from common wordings only. The result card, the pop-up and the "
-                                       "tables show the engine's figures")
 @pytest.mark.parametrize("text", [
     f"For ORD-1002 we send back the full Rs 8,000 {A}.",
+    f"Rs 8,000 is on its way for ORD-1002 {A}.",
+    f"I opened a refund of ORD-1002 for Rs 8,000 {A}.",
+    f"Rs 1,200 goes back to the customer of ORD-1002 {A}.",
     f"ORD-1003 falls under the 15% charge {FEE}.",
 ])
 def test_a_wrong_role_in_unusual_words_is_a_problem(text):
     assert problems(text, EVIDENCE)
+
+
+@pytest.mark.xfail(strict=True, reason="The label is right but the claim around it is not. The result card, the pop-up "
+                                       "and the tables show the engine's figures")
+def test_a_total_that_is_said_to_be_paid_back_is_a_problem():
+    assert problems(f"For ORD-1002 the whole total, Rs 8,000, goes back {A}.", EVIDENCE)
 
 
 def test_the_retry_names_the_section_that_gives_a_figure_but_never_an_order():

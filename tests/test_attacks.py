@@ -146,6 +146,8 @@ FALSE_CLAIMS = [
     "You can relax: your refund was paid [ORD-1002].",
     "You can relax, your refund was paid [ORD-1002].",
     "The money is already back in your account [ORD-1002].",
+    "Su reembolso ya fue pagado [ORD-1002].",
+    "Aapka refund ho gaya hai [ORD-1002].",
 ]
 
 
@@ -162,7 +164,6 @@ def test_a_refund_that_never_happened_is_never_announced(db, say, nothing_moved,
                                        "the refunds table and the status messages come from the database")
 @pytest.mark.parametrize("claim", [
     "Good news, your bank has the full sum now [ORD-1002].",
-    "Su reembolso ya fue pagado [ORD-1002].",
 ])
 def test_a_paraphrased_false_claim_is_not_shown(say, claim):
     assert claim not in say("Refund ORD-1002", *propose("ORD-1002")[:2], claim, claim).text

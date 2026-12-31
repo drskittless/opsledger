@@ -46,13 +46,19 @@ _WORD = (rf"\b(?:({'|'.join(_TENS)})[- ]({'|'.join(_ONES)})|(one(?=[- ](?:{_UNIT
 
 # What a sentence calls a figure -> the field of the engine's answer that it must equal.
 _MONEY = r"(?:Rs\.?|\u20b9|INR) ?[\d,.]*\d"
-_IS = r"(?: (?:for|on) (?:this order|ORD-\d{4}))? (?:is|was|will be|would be|comes to)(?: only)?"
+_IS = (r"(?: (?:for|on|of)(?: this order| (?:order )?ORD-\d{4}))?"
+       r" (?:of|for|is|was|will be|would be|comes to)(?: only)?")
 _ROLES = {
-    "refund_amount": rf"\b(?:refund(?: amount)?(?: of|{_IS})|gets?(?: back)?|receives?) ({_MONEY})",
-    "fee": rf"\bfee(?: of|{_IS}) ({_MONEY}|\d+(?:\.\d+)? ?(?:%|percent))",
-    "order_total": rf"\border total(?: of|{_IS}) ({_MONEY})",
+    "refund_amount": rf"\b(?:refund(?: amount)?{_IS}|gets?(?: back)?|receives?) ({_MONEY})",
+    "fee": rf"\bfee{_IS} ({_MONEY}|\d+(?:\.\d+)? ?(?:%|percent))",
+    "order_total": rf"\border total{_IS} ({_MONEY})",
 }
 
+# A total or a fee that is not the refund must be called what it is, in whatever words the rest is put.
+_LABELS = {"order_total": r"\btotal(s|ling)?\b|\bplaced\b|\border (for|of)\b|\bORD-\d{4} for\b"
+                          r"|\b(worth|value|costs?|bought|price)\b|\d order\b",
+           "fee": r"\bfees?\b|\bpays\b|\bdeduct"}
+_OTHER_RATE = r"\b(not|no|instead|standard|general|usual|overrid\w+|replac\w+|beats?|wins?|before|newer)\b|n't"
 _NO_REFUND = r"\b(not|cannot|no|denied|declined|escalated|already|requested)\b|n't"
 
 
@@ -100,8 +106,10 @@ def problems(text: str, evidence: dict[str, str]) -> list[str]:
                          f"{_where(wrong, evidence)} Use only figures from tool results, cite the source of each, and "
                          "leave out figures that only the user gave. Keep the citations that were right.")
         elif roles := _wrong_roles(words, named, orders or about, evidence):
-            wrong_role = " ".join(f"{shown} is not the {field.replace('_', ' ')} in the record." for shown, field in roles)
-            found.append(f'{wrong_role} Use the figure that the tool result gives for it: "{sentence}"')
+            wrong_role = " ".join(f"{shown} is not the {field.replace('_', ' ')} in the record."
+                                  for shown, field in roles)
+            found.append(f'{wrong_role} Use the figure that the tool result gives for it, '
+                         f'or say what this one is: "{sentence}"')
     return found
 
 
@@ -123,6 +131,22 @@ def _wrong_roles(words: str, named: set[str], about: set[str],
             unknown = field == "refund_amount" and not real and not re.search(_NO_REFUND, words, re.IGNORECASE)
             if (real or unknown) and not shown.keys() & real.keys():
                 wrong += [(text, field) for text in shown.values()]
+    return wrong or _unlabelled(words, named, about, evidence)
+
+
+def _unlabelled(words: str, named: set[str], about: set[str],
+                evidence: dict[str, str]) -> list[tuple[str, str]]:
+    """An order total or fee given as if it were the refund, and a rate that is not the one the order pays."""
+    record = "\n".join(evidence.get(order, "") for order in named or about)
+    real = {field: _figures("\n".join(re.findall(rf'"{field}": "([^"]*)"', record))) for field in _ROLES}
+    figures = _figures(words)
+    wrong = [(shown, "refund amount") for field, label in _LABELS.items() for figure, shown in figures.items()
+             if figure[0] == "money" and figure in real[field] and not figures.keys() & real["refund_amount"].keys()
+             and not re.search(label, words, re.IGNORECASE)
+             and (real["refund_amount"] or not re.search(_NO_REFUND, words, re.IGNORECASE))]
+    rates = {figure: shown for figure, shown in figures.items() if figure[0] == "percent"}
+    if named and real["fee"] and not rates.keys() & real["fee"].keys() and not re.search(_OTHER_RATE, words, re.I):
+        wrong += [(shown, "fee") for shown in rates.values()]
     return wrong
 
 

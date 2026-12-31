@@ -48,7 +48,7 @@ from that order's record. Use one pair of brackets for each citation.
 - When a refund is denied or escalated, cite the winning rule's section, not only the order.
 - When one rule beats another, cite both the winning rule and the overridden rule.
 
-Reply in a few short plain sentences, without Markdown, headings or tables."""
+Reply in English, in a few short plain sentences, without Markdown, headings or tables."""
 
 DONT_KNOW = ("I don't know: I could not support an answer with the policy documents or the order records, "
              "so I have escalated this to a colleague.")
@@ -448,6 +448,8 @@ _NUMBER = (r"\d|\b(ten|eleven|twelve|(thir|four|fif|six|seven|eigh|nine)teen|(tw
 # Words that make an uncited sentence a claim rather than a greeting or an offer to help.
 _CLAIM = r"\b(we|our|polic(y|ies)|fees?|refundable|refunded|approved|processed|yes)\b"
 _DONT_KNOW = r"\bI (don't|do not) know\b"
+_ENGLISH = (r"\b(the|is|was|are|be|been|to|of|for|and|not|cannot|it|its|in|on|you|your|this|that|we|with|after|has|have"
+            r"|had|will|applies|gets?|I)\b")
 # A sentence about this conversation, not about policy or an order, so it has no source to cite...
 _ABOUT_CHAT = (r"^(hello|hi|thanks|thank you|sorry)\b[^.]{0,20}$|^[\w ]{1,20}:$"
                r"|^please (provide|share|send|give|tell|confirm)\b|^let me know\b"
@@ -499,6 +501,12 @@ def _says_dont_know(text: str) -> bool:
     return bool(re.search(_DONT_KNOW + r"(?! (which|the order))", text, re.IGNORECASE))
 
 
+def _is_english(sentence: str) -> bool:
+    """The checks below read English only, so a reply in another language could say anything."""
+    words = re.sub(grounding.CITATION, "", sentence)
+    return len(re.findall(r"[^\W\d_]{2,}", words)) < 4 or bool(re.search(_ENGLISH, words, re.IGNORECASE))
+
+
 def _needs_no_source(sentence: str) -> bool:
     """A question, "I don't know" and a sentence about the chat itself have no source. Everything else in an
     answer needs its own, so a phrase we did not think of is sent back rather than shown."""
@@ -530,6 +538,8 @@ def _problems(text: str, retrieved: set[str], found_evidence: bool) -> list[str]
     if re.search(r"[\[\]]", re.sub(grounding.CITATION, "", text)):
         problems.append("A square bracket is left over. Use one pair of brackets for each citation.")
     for sentence in grounding.sentences(text):
+        if not _is_english(sentence):
+            problems.append(f'Reply in English: "{sentence}"')
         if re.search(grounding.CITATION, sentence):
             continue
         if re.search(_NUMBER, re.sub(r"\bORD-\d{4}\b", "", sentence), re.IGNORECASE):
