@@ -85,14 +85,45 @@ def test_an_unsupported_figure_is_a_problem(text):
     assert len(problems(agent._plain(text), EVIDENCE)) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="Only the value and its kind are compared, not what the sentence says it is. "
-                                       "The result card, the pop-up and the tables show the engine's figures")
 @pytest.mark.parametrize("text", [
     f"ORD-1002 gets a refund of Rs 8,000 {A}.",                    # that is the order total
+    f"The refund for ORD-1002 is Rs 1,200 {A}.",                   # that is the fee
+    f"I checked ORD-1002 {A}. The refund amount is Rs 8,000 {A}.",
+    f"The order total for ORD-1002 is Rs 6,800 {A}.",
     f"The fee on ORD-1003 is 15% {FEE}.",                          # the general rule, which the addendum replaced
+    f"ORD-1003 has a restocking fee of 15% {FEE}.",
     f"ORD-1002 gets Rs 7,200 and ORD-1003 gets Rs 6,800 {A} {B}.",  # the wrong way round
 ])
 def test_a_real_figure_in_the_wrong_role_is_a_problem(text):
+    assert problems(text, EVIDENCE)
+
+
+def test_a_refund_amount_is_not_stated_for_an_order_that_gets_none():
+    denied = {"[ORD-6001]": '{"order_total": "Rs 11,999"}'}
+    assert problems("You get Rs 11,999 back [ORD-6001].", denied)
+    assert problems("The refund of Rs 11,999 was denied [ORD-6001].", denied) == []
+
+
+@pytest.mark.parametrize("text", [
+    f"ORD-1002 gets a refund of Rs 6,800, from an order total of Rs 8,000 {A}.",
+    f"The refund for ORD-1003 is Rs 7,200, after a fee of Rs 800 {B}.",
+    f"The fee on ORD-1003 is 10%, because the standard fee of 15% was replaced {ADDENDUM} {FEE}.",
+    f"The standard restocking fee is 15% {FEE}.",
+    f"ORD-1002 and ORD-1003 get Rs 6,800 and Rs 7,200 {A} {B}.",
+    f"Rs 6,800 goes back for ORD-1002 and Rs 7,200 for ORD-1003 {A} {B}.",
+    f"The refund for the order of Rs 8,000 is Rs 6,800 {A}.",
+])
+def test_a_figure_in_its_own_role_passes(text):
+    assert problems(text, EVIDENCE) == []
+
+
+@pytest.mark.xfail(strict=True, reason="A role is read from common wordings only. The result card, the pop-up and the "
+                                       "tables show the engine's figures")
+@pytest.mark.parametrize("text", [
+    f"For ORD-1002 we send back the full Rs 8,000 {A}.",
+    f"ORD-1003 falls under the 15% charge {FEE}.",
+])
+def test_a_wrong_role_in_unusual_words_is_a_problem(text):
     assert problems(text, EVIDENCE)
 
 

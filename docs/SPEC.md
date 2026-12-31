@@ -128,7 +128,7 @@ Voiding matters because a delayed original request could still land after we rei
 ## 7. Agent
 - Plain loop: at most 6 model calls per user message, then stop and escalate.
 - Arguments are validated by strict types. An invalid call returns an error to the model and counts toward the cap.
-- Citations sit inline and look like `[Refund Policy 2.1]`, or `[ORD-1002]` for a fact from an order record. Code checks that **every sentence containing a number has one**, that a policy answer has at least one, and that each cited section exists and was retrieved in this conversation. A failed reply gets one retry, then becomes "I don't know" plus an escalation. `app/grounding.py` then compares every amount, percentage, date and length of time with the evidence for the sources in its sentence. It checks the value and its kind, not its role: an order total called a refund still passes.
+- Citations sit inline and look like `[Refund Policy 2.1]`, or `[ORD-1002]` for a fact from an order record. Code checks that **every sentence of an answer has its own**, and that each cited section exists and was retrieved in this conversation. A question, "I don't know" and a sentence about the chat itself ("I have escalated this") need none, unless they also give a reason or a rule. A failed reply gets one retry, then becomes "I don't know" plus an escalation. `app/grounding.py` then compares every amount, percentage, date and length of time with the evidence for the sources in its sentence. A figure called the refund, the fee or the order total must also equal that field of the engine's answer, and with two orders in a sentence each amount belongs to the order before it. Roles are read from common wordings only.
 - A reply that denies or escalates a refund must cite the rule that decided it, not only the order.
 - Amounts in the result card and pop-up come from the engine, not from model text. Each figure shows its citation.
 - A refund can be proposed only for an order that a user message on the ticket names. A record's text can't bring in another order.
@@ -175,7 +175,7 @@ agent.run_turn(db, ticket_id, user_text, only=None) -> TurnResult   only: use th
 | `POST /api/chaos`, `POST /api/reset` | Demo controls |
 | `GET /api/trace/{turn_id}` | Trace view: the steps of one reply, its refunds, and the ticket's time, tokens and cost |
 
-Every POST requires JSON and a same-origin `Origin` header. Chat is rate-limited per session and per IP address.
+Every POST requires JSON and a same-origin `Origin` header. Chat is rate-limited per session and per IP address, taken from Cloudflare's `CF-Connecting-IP`, which a visitor cannot forge on Render. The page and its files are sent with `Cache-Control: no-cache`, so a deploy shows at once.
 
 ## 10. Evals
 15 cases, 3 per group. Each checks **database state**, expected citations and exact amounts, never wording.

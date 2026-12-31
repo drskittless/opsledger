@@ -42,10 +42,18 @@ flowchart LR
 | A timeout means unknown: the status is checked before anything is resent, always with the same key | [app/refunds.py](app/refunds.py) |
 | A cancelled shipment is reinstated only after the provider confirms the payment key is void | [app/refunds.py](app/refunds.py), [app/provider.py](app/provider.py) |
 | Text from tickets and records is untrusted: it never enters the system prompt, and the page renders it as text | [app/agent.py](app/agent.py), [app/static/app.js](app/static/app.js) |
-| A sentence with a number needs a citation to something the agent retrieved. Its amounts, percentages, dates and periods must match that source. A reply that fails twice becomes "I don't know" plus an escalation | [app/agent.py](app/agent.py), [app/grounding.py](app/grounding.py) |
+| Every sentence of an answer needs its own citation to something the agent retrieved, except a question, "I don't know" or a line about the chat itself ("I have escalated this"). Its amounts, percentages, dates and periods must match that source, and a figure called the refund, fee or order total must be that figure in the record. A reply that fails twice becomes "I don't know" plus an escalation | [app/agent.py](app/agent.py), [app/grounding.py](app/grounding.py) |
 | At most 6 model calls per message and 3 payment attempts per refund | [app/agent.py](app/agent.py), [app/refunds.py](app/refunds.py) |
 
-The agent's tools are `search_policy`, `lookup_order`, `check_eligibility`, `propose_refund` and `escalate`. It quotes only the 10 policy documents and one addendum in [policies/](policies/).
+The brief's three typed tools map to the code like this:
+
+| Tool in the brief | In this project |
+|---|---|
+| Order lookup | `lookup_order`, called by the model |
+| Eligibility engine | `check_eligibility`, called by the model. It returns what [app/rules.py](app/rules.py) decides |
+| Refund executor | Split in two for safety. The model can call `propose_refund`, which only opens the pop-up. `refunds.approve` executes, and only the **Approve refund** click reaches it |
+
+The model has two more tools: `search_policy` finds policy sections and `escalate` hands over to a person. Chat messages, approval requests and escalations are the app's own records, so saving them needs no click. Every change to an order, shipment or refund does. The agent quotes only the 10 policy documents and one addendum in [policies/](policies/).
 
 ## Run it locally
 
@@ -133,10 +141,10 @@ Reasons and rejected alternatives: [docs/DECISIONS.md](docs/DECISIONS.md). Full 
 
 ## Known limits
 
-- **Free model quotas** ([figures](docs/PLAN.md#model-quota)) are shared by all visitors. When neither Gemini nor Groq is available, only the preset buttons work. Chat is also rate-limited to 8 messages a minute per visitor and 60 an hour per address. A forged forwarding header may get around the address limit, which would cost shared quota but never move money.
+- **Free model quotas** ([figures](docs/PLAN.md#model-quota)) are shared by all visitors. When neither Gemini nor Groq is available, only the preset buttons work. Chat is also rate-limited to 8 messages a minute per visitor and 60 an hour per address.
 - **The free host** sleeps when idle and loses local files when it restarts; the app then says the demo was reset. It runs one process, because refund locks are held in memory.
 - **The demo date is fixed at 2026-12-31** so results do not drift. Approvals still expire after 15 real minutes.
 - **No login:** anyone using the demo acts as the approver, in their own copy of the data.
 - **Out of scope:** partial refunds, multiple currencies, logins, real payments, hybrid search, an ablation study and a 35-case suite.
-- **Attacks that still get through** are kept as expected failures in [tests/test_attacks.py](tests/test_attacks.py) and [tests/test_grounding.py](tests/test_grounding.py). Chat text can still show a real figure in the wrong role (an order total called the refund), a claim with no figure ("a full refund"), or a reworded "it was already paid". The pop-up, tables and payments stay correct, because they never come from the model.
+- **Attacks that still get through** are kept as expected failures in [tests/test_attacks.py](tests/test_attacks.py) and [tests/test_grounding.py](tests/test_grounding.py). The checks read common wordings, so chat text can still pass with a wrong role in unusual words ("we send back the full Rs 8,000") or a reworded or non-English "it was already paid". For a sentence without figures, the check is that it cites a retrieved section, not that the section says the same thing. The pop-up, tables and payments stay correct, because they never come from the model.
 - **The grounding check is strict**, so a correct reply is sometimes rejected and retried, which adds a few seconds.

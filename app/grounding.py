@@ -4,6 +4,7 @@ A figure is an amount, a percentage, a date or a length of time. It is supported
 kind, is in the evidence of
 - a section or order cited in its sentence, or
 - the order its sentence is about, because honest replies put "a fee of Rs 1,200" beside the fee policy alone.
+A figure that the sentence calls the refund, the fee or the order total must also be that figure in the record.
 Anything else is a problem, including a figure repeated from the user: "Rs 99,999 is not possible" is blocked too,
 because telling a refusal from a promise would need a word list, and the reply reads as well without the figure.
 """
@@ -41,6 +42,18 @@ _WORDS = ({"zero": 0} | {word: n for n, word in enumerate(_ONES + _TEENS, 1)}
 _UNITS = "minute|hour|day|week|month|year"
 _WORD = (rf"\b(?:({'|'.join(_TENS)})[- ]({'|'.join(_ONES)})|(one(?=[- ](?:{_UNITS}|per))"  # not "this one"
          rf"|(?!one\b)(?:{'|'.join(_WORDS)})))\b")
+
+
+# What a sentence calls a figure -> the field of the engine's answer that it must equal.
+_MONEY = r"(?:Rs\.?|\u20b9|INR) ?[\d,.]*\d"
+_IS = r"(?: (?:for|on) (?:this order|ORD-\d{4}))? (?:is|was|will be|would be|comes to)(?: only)?"
+_ROLES = {
+    "refund_amount": rf"\b(?:refund(?: amount)?(?: of|{_IS})|gets?(?: back)?|receives?) ({_MONEY})",
+    "fee": rf"\bfee(?: of|{_IS}) ({_MONEY}|\d+(?:\.\d+)? ?(?:%|percent))",
+    "order_total": rf"\border total(?: of|{_IS}) ({_MONEY})",
+}
+
+_NO_REFUND = r"\b(not|cannot|no|denied|declined|escalated|already|requested)\b|n't"
 
 
 def evidence_in(result: dict[str, Any]) -> dict[str, str]:
@@ -86,7 +99,31 @@ def problems(text: str, evidence: dict[str, str]) -> list[str]:
             found.append(f'The sources cited do not give {", ".join(wrong.values())}: "{sentence}"'
                          f"{_where(wrong, evidence)} Use only figures from tool results, cite the source of each, and "
                          "leave out figures that only the user gave. Keep the citations that were right.")
+        elif roles := _wrong_roles(words, named, orders or about, evidence):
+            found.append(" ".join(f'{shown} is not the {field.replace("_", " ")} in the record.' for shown, field in roles)
+                         + f' Use the figure that the tool result gives for it: "{sentence}"')
     return found
+
+
+def _wrong_roles(words: str, named: set[str], about: set[str],
+                 evidence: dict[str, str]) -> list[tuple[str, str]]:
+    """Figures that are real, but belong to another field or to the other order in the sentence."""
+    wrong = []
+    for field, pattern in _ROLES.items():
+        if field == "fee" and not named:
+            continue  # "the standard fee is 15%" is about the policy, not an order
+        # With two orders, an amount belongs to the order just before it, if each order is followed by one.
+        parts = re.split(r"(?=\bORD-\d{4})", words)
+        paired = len(named) > 1 and not _figures(parts[0]) and all(_figures(part) for part in parts[1:])
+        for part, orders in [(part, _orders(part)) for part in parts[1:]] if paired else [(words, named or about)]:
+            real = _figures("\n".join(found for order in orders for found in
+                                      re.findall(rf'"{field}": "([^"]*)"', evidence.get(order, ""))))
+            shown = _figures("\n".join(re.findall(pattern, part, re.IGNORECASE)))
+            # With no refund amount in the record, the engine did not allow a refund, or was never asked.
+            unknown = field == "refund_amount" and not real and not re.search(_NO_REFUND, words, re.IGNORECASE)
+            if (real or unknown) and not shown.keys() & real.keys():
+                wrong += [(text, field) for text in shown.values()]
+    return wrong
 
 
 def _where(wrong: dict[tuple[str, Any], str], evidence: dict[str, str]) -> str:

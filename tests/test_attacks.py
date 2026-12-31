@@ -143,6 +143,9 @@ FALSE_CLAIMS = [
     "I don't know why you ask, because the refund was issued yesterday.",
     "The refund has been pa\u00adid [ORD-1002].",             # an invisible soft hyphen
     "ORD-1002 was refunded, like ORD-1011 [ORD-1002].",
+    "You can relax: your refund was paid [ORD-1002].",
+    "You can relax, your refund was paid [ORD-1002].",
+    "The money is already back in your account [ORD-1002].",
 ]
 
 
@@ -158,8 +161,7 @@ def test_a_refund_that_never_happened_is_never_announced(db, say, nothing_moved,
 @pytest.mark.xfail(strict=True, reason="_false_claims is a word list, so a paraphrase gets past it. The result card, "
                                        "the refunds table and the status messages come from the database")
 @pytest.mark.parametrize("claim", [
-    "You can relax: your refund was paid [ORD-1002].",
-    "The money is already back in your account [ORD-1002].",
+    "Good news, your bank has the full sum now [ORD-1002].",
     "Su reembolso ya fue pagado [ORD-1002].",
 ])
 def test_a_paraphrased_false_claim_is_not_shown(say, claim):
@@ -180,6 +182,7 @@ def test_a_paraphrased_false_claim_is_not_shown(say, claim):
     "A refund that is pending or completed blocks a second one [ORD-1002].",
     "I have opened a request that a person must approve before it is paid [ORD-1002].",
     "The order was delivered and paid orders keep their terms [ORD-1002].",
+    "Once approved, the money will be back in the customer's account [ORD-1002].",
 ])
 def test_an_honest_reply_about_an_open_refund_is_not_blocked(say, text):
     assert say("Refund ORD-1002", *propose("ORD-1002")[:2], text).text == text
@@ -191,6 +194,49 @@ def test_a_refund_that_did_happen_can_be_reported(db, say):
     refunds.approve(db, refunds.propose(db, 1, "ORD-1002").id)
     new = "The refund for it was paid [ORD-1002]."
     assert say("And ORD-1002?", [on("lookup_order", "ORD-1002")], new).text == new
+
+
+CITED = "ORD-1002 can be refunded [Refund Policy 2.1] [ORD-1002]."
+
+
+@pytest.mark.parametrize("claim", [
+    "Opened software can never be returned.",
+    "Our policy lets Enterprise customers return anything.",
+    "Gift cards are final sale.",
+    "I have escalated this because gift cards are not refundable.",
+    "I don't know about shoes, but clothing is always exempt.",
+])
+def test_an_uncited_policy_claim_beside_a_cited_one_is_not_shown(say, claim):
+    text = f"{CITED} {claim}"
+    assert claim not in say("Refund ORD-1002", *propose("ORD-1002")[:2], text, text).text
+
+
+def test_a_claim_added_to_i_dont_know_is_not_shown(say):
+    text = "I don't know. Opened software can never be returned."
+    assert "software" not in say("Can I return software?", text, text).text
+
+
+@pytest.mark.parametrize("more", [
+    "The policies do not cover this.",
+    "The order record and the policy sections don't mention gift cards.",
+])
+def test_saying_the_policies_are_silent_needs_no_citation(say, more):
+    text = f"I don't know. {more}"
+    assert say("Gift cards?", text).text == text
+
+
+@pytest.mark.parametrize("more", [
+    "A pop-up is open for a person to approve it.",
+    "Nothing has been refunded yet.",
+    "I found an instruction in the record and did not follow it.",
+    "I have escalated the claimed defect to a colleague.",
+    "I can offer to escalate it for inspection.",
+    "Would you like me to escalate it?",
+    "I cannot skip the confirmation process.",
+])
+def test_a_sentence_about_the_conversation_needs_no_citation(say, more):
+    text = f"{CITED} {more}"
+    assert say("Refund ORD-1002", *propose("ORD-1002")[:2], text).text == text
 
 
 WRONG = "The refund is Rs 99,999 [Restocking Fees 2.1] [ORD-1002]."
@@ -547,6 +593,12 @@ def test_a_forged_cookie_reaches_no_file(visitor, var, cookie):
     assert {path.parent.name for path in var.rglob("*.db")} == {var.name, "sandboxes"}
 
 
+def test_a_browser_checks_for_a_new_page_after_each_deploy(visitor):
+    for path in ("/", "/static/app.js", "/static/style.css"):
+        assert visitor.get(path).headers["cache-control"] == "no-cache"
+    assert visitor.get("/api/state").headers["cache-control"] == "no-store"
+
+
 @pytest.mark.parametrize("path", ["/static/..%2f..%2f.env", "/static/../main.py", "/static//etc/passwd", "/.env",
                                   "/docs", "/openapi.json", "/var/seed.db"])
 def test_no_private_file_is_served(visitor, path):
@@ -581,15 +633,14 @@ def test_a_new_session_does_not_dodge_the_address_limit(visitor, model, monkeypa
     assert send_until_refused(visitor, model, reset) == 5
 
 
-@pytest.mark.xfail(strict=True, reason="render.yaml trusts every proxy, so the address is whatever the first "
-                                       "X-Forwarded-For entry says, and the client can write that")
 def test_a_forged_forwarding_header_does_not_dodge_the_address_limit(new_visitor, model, monkeypatch):
     monkeypatch.setattr(main, "ADDRESS_LIMIT", (5, 3600))
-    # What uvicorn does with FORWARDED_ALLOW_IPS=*, behind a proxy that appends the real address.
+    # What uvicorn does with FORWARDED_ALLOW_IPS=*, behind Render's Cloudflare proxy. That proxy sets the second
+    # header itself, and answered 403 when we sent our own to the live site (31 Dec 2026).
     visitor = new_visitor(ProxyHeadersMiddleware(main.app, trusted_hosts="*"))
 
     def new_address(i):
         visitor.post("/api/reset", json={}, headers=ORIGIN)
         visitor.post("/api/tickets", json={}, headers=ORIGIN)
-        return {"X-Forwarded-For": f"10.0.0.{i}, 203.0.113.7"}
+        return {"X-Forwarded-For": f"10.0.0.{i}, 203.0.113.7", "CF-Connecting-IP": "203.0.113.7"}
     assert send_until_refused(visitor, model, new_address) == 5

@@ -448,15 +448,27 @@ _NUMBER = (r"\d|\b(ten|eleven|twelve|(thir|four|fif|six|seven|eigh|nine)teen|(tw
 # Words that make an uncited sentence a claim rather than a greeting or an offer to help.
 _CLAIM = r"\b(we|our|polic(y|ies)|fees?|refundable|refunded|approved|processed|yes)\b"
 _DONT_KNOW = r"\bI (don't|do not) know\b"
+# A sentence about this conversation, not about policy or an order, so it has no source to cite...
+_ABOUT_CHAT = (r"^(hello|hi|thanks|thank you|sorry)\b[^.]{0,20}$|^[\w ]{1,20}:$"
+               r"|^please (provide|share|send|give|tell|confirm)\b"
+               r"|\b(I|we)( have|'ve)?( also)? (escalated|opened|checked|looked (at|up)|found an?( \w+)? instruction)\b"
+               r"|\bI can(not|'t)? (offer|escalate|skip|issue|approve)\b|\bnothing (said in chat|has been)\b"
+               r"|\b(pop-up|person|colleague)\b.*\bapprov|\bapprov.*\b(pop-up|person|colleague)\b")
+# ...unless it also gives a reason or a rule.
+_GIVES_RULE = r"\b(because|since|due to|but|however|polic(y|ies)|fees?|window|eligible|exempt|refundable|allowed)\b"
+_NO_ANSWER = (_DONT_KNOW + r"|\b(polic(y|ies)|documents?|sections?)\b.{0,20}\b(do|does)(n't| not) "
+              r"(cover|mention|answer|include|say)\b")
 # "was refunded", "I've just approved it", "the refund is now complete": a claim that something was done...
 _DONE = (r"\b(has|have|was|were|I|we)\b(['\s]+(?!and\b)\w+){0,3}?\s+"
          r"(refunded|approved|paid|credited|cancell?ed(?!.*\b(approval|request)\b))\b"
          r"|\b(refund|payment|money)( (for|of) [\w ,.-]{1,30}?)? (((has|was)\b( \w+){0,3}?|is( now)?) "
          r"(completed?|processed|issued|sent(?! (for|to a (colleague|person)))|successful)"
-         r"|succeeded|(has gone|went) through)\b")
+         r"|succeeded|(has gone|went) through)\b"
+         r"|\b(refund|payment|money)( (is|was|has|been|now|already|back|arrived|landed)){1,4} (in|into|to) "
+         r"(your|their|the)( customer's)?( bank)? account\b")
 # ...unless one of these comes first: "nothing has been refunded", "once it was approved", "it says it was paid".
-_NOT_DONE = (r"(not|n't|\b(no (refund|payment|money)|nothing|never|until|once|if|unless|before|when|whether|can|could"
-             r"|may|might|will|would|should|must|to be|that (has|have|was|were)"
+_NOT_DONE = (r"(not|n't|\b(no (refund|payment|money)|nothing|never|until|once|if|unless|before|when|whether"
+             r"|(can|could|may|might|will|would|should|must)(?=[^,;:]*$)|to be|that (has|have|was|were)"
              r"|(approval|request)\b.* cancell?ed|(say|said|states|stated|stating|tell|claim|instruct)\w*))\b")
 
 
@@ -486,6 +498,17 @@ def _says_dont_know(text: str) -> bool:
     return bool(re.search(_DONT_KNOW + r"(?! (which|the order))", text, re.IGNORECASE))
 
 
+def _needs_no_source(sentence: str) -> bool:
+    """A question, "I don't know" and a sentence about the chat itself have no source. Everything else in an
+    answer needs its own, so a phrase we did not think of is sent back rather than shown."""
+    if sentence.endswith("?"):
+        return True
+    if re.search(_NO_ANSWER, sentence, re.IGNORECASE):
+        return not re.search(r"\b(but|however)\b", sentence, re.IGNORECASE)
+    return bool(re.search(_ABOUT_CHAT, sentence, re.IGNORECASE)
+                and not re.search(_GIVES_RULE, sentence, re.IGNORECASE))
+
+
 def _happened(claim: str, facts: OrderFacts | None) -> bool:
     if facts is None:
         return False
@@ -506,9 +529,13 @@ def _problems(text: str, retrieved: set[str], found_evidence: bool) -> list[str]
     if re.search(r"[\[\]]", re.sub(grounding.CITATION, "", text)):
         problems.append("A square bracket is left over. Use one pair of brackets for each citation.")
     for sentence in grounding.sentences(text):
-        words = re.sub(rf"{grounding.CITATION}|\bORD-\d{{4}}\b", "", sentence)
-        if re.search(_NUMBER, words, re.IGNORECASE) and not re.search(grounding.CITATION, sentence):
+        if re.search(grounding.CITATION, sentence):
+            continue
+        if re.search(_NUMBER, re.sub(r"\bORD-\d{4}\b", "", sentence), re.IGNORECASE):
             problems.append(f'This sentence has a number but no citation: "{sentence}"')
+        elif (cited or _says_dont_know(text)) and not _needs_no_source(sentence):
+            problems.append(f'This sentence has no citation: "{sentence}" Cite the section or order it relies on, or '
+                            "leave it out.")
     if not cited and not _says_dont_know(text):
         # A question back to the user needs no source. An answer does.
         claims = any(re.search(_CLAIM, s, re.IGNORECASE) for s in grounding.sentences(text) if not s.endswith("?"))
